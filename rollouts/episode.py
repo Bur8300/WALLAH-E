@@ -33,3 +33,9 @@ def run_episode(env, init_state, policy, seed, max_steps, wait_steps):
     meta = dict(success=bool(done), steps=steps, wall_s=round(time.time() - start, 2),
                 policy_ms=round(1000 * policy_s / steps, 1))
     return {k: np.stack(v) for k, v in log.items()}, meta
+
+
+def require_gpu_renderer(name):
+    """CPU and GPU rendering give different images, and so different actions."""
+    if any(cpu in name.lower() for cpu in ("llvmpipe", "softpipe", "swrast")):
+        raise RuntimeError(f"rendering on the CPU ({name}); rerun setup_openvla.sh to enable NVIDIA EGL")

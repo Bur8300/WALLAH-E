@@ -1,4 +1,5 @@
 import os, time
+os.environ["MPLBACKEND"]="Agg"  # Colab exports an inline backend the venv does not have
 os.environ["MUJOCO_GL"]="egl"; os.environ["PYOPENGL_PLATFORM"]="egl"
 import sys; sys.path.insert(0,"/content/openvla"); sys.path.insert(0,"/content/LIBERO")
 import torch, transformers, numpy as np

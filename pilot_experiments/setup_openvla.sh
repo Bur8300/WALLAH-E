@@ -22,6 +22,11 @@ uv pip install --python $PY --override ovr.txt --extra-index-url https://downloa
 uv pip install --python $PY 'tensorflow-metadata==1.14.0' 'protobuf==3.20.3' scikit-learn
 sed -i 's/torch.load(init_states_path)/torch.load(init_states_path, weights_only=False)/' LIBERO/libero/libero/benchmark/__init__.py
 sed -i 's/attn_implementation="flash_attention_2"/attn_implementation="sdpa"/' openvla/experiments/robot/openvla_utils.py
+# Colab ships NVIDIA's EGL library without the file that registers it, so MuJoCo
+# silently renders on the CPU: about 7x slower, with different images.
+if [ -e /usr/lib64-nvidia/libEGL_nvidia.so.0 ]; then
+  echo '{"file_format_version": "1.0.0", "ICD": {"library_path": "/usr/lib64-nvidia/libEGL_nvidia.so.0"}}' > /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+fi
 mkdir -p /root/.libero
 cat > /root/.libero/config.yaml <<EOC
 benchmark_root: /content/LIBERO/libero/libero

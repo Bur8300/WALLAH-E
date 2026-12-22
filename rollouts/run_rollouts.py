@@ -94,7 +94,8 @@ def main():
     from experiments.robot.libero.libero_utils import get_libero_env
     from experiments.robot.robot_utils import set_seed_everywhere
     from libero.libero import benchmark
-    from rollouts.episode import run_episode
+    from OpenGL import GL
+    from rollouts.episode import require_gpu_renderer, run_episode
 
     make_policy = load_openvla()
     suite = benchmark.get_benchmark_dict()[SUITE]()
@@ -106,6 +107,9 @@ def main():
                 env.close()
             env, instruction = get_libero_env(suite.get_task(ep.task), "openvla", resolution=256)
             env_task, policy = ep.task, make_policy(instruction)
+            env.sim._render_context_offscreen.gl_ctx.make_current()
+            run_info["renderer"] = GL.glGetString(GL.GL_RENDERER).decode()
+            require_gpu_renderer(run_info["renderer"])
             init_states = suite.get_task_init_states(ep.task)
         set_seed_everywhere(ep.seed)
         arrays, meta = run_episode(env, init_states[ep.init], policy, ep.seed,

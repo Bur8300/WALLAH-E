@@ -16,6 +16,8 @@ cd /content/WALLAH-E
   copy the `open_loop/` folders together.
 - **Resuming:** rerun the same command. Finished episodes are skipped.
 - **Workers:** 5 on a 96 GB GPU, 1 on a 24 GB GPU.
+- **Rendering:** must be on the GPU. The worker refuses CPU rendering, because it
+  changes the policy's actions. Do not mix in episodes recorded without this check.
 - **First check:** `--workers 1 --tasks 0 --inits 0-1 --seeds 7`, with a separate `--out`.
 
 Each episode is `open_loop/seed7/task03/init012.json` (result, timing, commit,

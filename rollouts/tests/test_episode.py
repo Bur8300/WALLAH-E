@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from rollouts.episode import run_episode
+from rollouts.episode import require_gpu_renderer, run_episode
 
 
 class CounterEnv:
@@ -65,3 +66,14 @@ def test_environment_is_reseeded_before_every_reset():
     run(env)
     run(env)
     assert env.calls == [("seed", 8), ("reset",), ("init", "s0")] * 2
+
+
+@pytest.mark.parametrize("name", ["llvmpipe (LLVM 20.1.2, 256 bits)", "softpipe"])
+def test_cpu_rendering_is_refused(name):
+    # It changes the images enough to change the policy's actions.
+    with pytest.raises(RuntimeError, match="CPU"):
+        require_gpu_renderer(name)
+
+
+def test_gpu_rendering_is_accepted():
+    require_gpu_renderer("NVIDIA A100-SXM4-40GB/PCIe/SSE2")
