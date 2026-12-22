@@ -1,0 +1,119 @@
+"""Rollout worker: runs one shard of episodes, saving each as it finishes.
+
+Normally started by rollouts.launch, which takes the same arguments.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+from rollouts.store import Store, parse_ranges, plan, require_drive_mounted, shard
+
+SUITE = "libero_10"
+SETTINGS = dict(suite=SUITE, checkpoint="openvla/openvla-7b-finetuned-libero-10",
+                max_steps=520, wait_steps=10)
+ACTION_TOKENS = 7
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--tasks", type=parse_ranges, required=True, help="e.g. 0-3 or 0,5")
+    p.add_argument("--inits", type=parse_ranges, default="0-49", help="initial states (0-49)")
+    p.add_argument("--seeds", type=parse_ranges, default="7,8")
+    p.add_argument("--out", required=True, help="e.g. /content/drive/MyDrive/wallah-e")
+    # Only the plain policy exists so far; monitors and recovery add names here.
+    p.add_argument("--config", choices=["open_loop"], default="open_loop")
+    p.add_argument("--shard", default="0/1", help="set by rollouts.launch")
+    return p.parse_args(argv)
+
+
+def planned(args):
+    return plan(args.config, args.seeds, args.tasks, args.inits)
+
+
+def git_commit():
+    r = subprocess.run(["git", "describe", "--always", "--dirty", "--abbrev=12"],
+                       cwd=Path(__file__).parent, capture_output=True, text=True)
+    return r.stdout.strip() or "unknown"
+
+
+def load_openvla():
+    """Returns make_policy(instruction) -> policy(obs) -> (action, features)."""
+    import numpy as np
+    from experiments.robot.libero.libero_utils import get_libero_image, quat2axisangle
+    from experiments.robot.openvla_utils import get_processor
+    from experiments.robot.robot_utils import (
+        get_action, get_image_resize_size, get_model, invert_gripper_action,
+        normalize_gripper_action)
+
+    cfg = SimpleNamespace(model_family="openvla", pretrained_checkpoint=SETTINGS["checkpoint"],
+                          load_in_8bit=False, load_in_4bit=False, center_crop=True,
+                          task_suite_name=SUITE, unnorm_key=SUITE)
+    model, processor, resize = get_model(cfg), get_processor(cfg), get_image_resize_size(cfg)
+
+    # Same features as SAFE's released rollouts: the last-layer state of the
+    # newest token on each of the 7 action-token forward passes, (7, 4096).
+    tokens = []
+    model.language_model.model.norm.register_forward_hook(
+        lambda _m, _i, out: tokens.append(out[0, -1].float().cpu().numpy().astype(np.float16)))
+
+    def make_policy(instruction):
+        def policy(obs):
+            state = np.concatenate((obs["robot0_eef_pos"], quat2axisangle(obs["robot0_eef_quat"].copy()),
+                                    obs["robot0_gripper_qpos"]))
+            tokens.clear()
+            action = get_action(cfg, model, {"full_image": get_libero_image(obs, resize), "state": state},
+                                instruction, processor=processor)
+            if len(tokens) != ACTION_TOKENS:
+                raise RuntimeError(f"expected {ACTION_TOKENS} forward passes, got {len(tokens)}")
+            action = invert_gripper_action(normalize_gripper_action(action, binarize=True))
+            return action, np.stack(tokens)
+        return policy
+    return make_policy
+
+
+def main():
+    args = parse_args()
+    require_drive_mounted(args.out)
+    store = Store(args.out)
+    store.check_settings(args.config, SETTINGS)
+    index, count = map(int, args.shard.split("/"))
+    todo = store.pending(shard(planned(args), index, count))
+    print(f"shard {args.shard}: {len(todo)} episodes to run", flush=True)
+    if not todo:
+        return
+
+    os.environ.setdefault("MUJOCO_GL", "egl")
+    os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
+    sys.path[:0] = [os.environ.get("OPENVLA_DIR", "/content/openvla"),
+                    os.environ.get("LIBERO_DIR", "/content/LIBERO")]
+    import torch
+    from experiments.robot.libero.libero_utils import get_libero_env
+    from experiments.robot.robot_utils import set_seed_everywhere
+    from libero.libero import benchmark
+    from rollouts.episode import run_episode
+
+    make_policy = load_openvla()
+    suite = benchmark.get_benchmark_dict()[SUITE]()
+    run_info = dict(commit=git_commit(), gpu=torch.cuda.get_device_name(0))
+    env, env_task = None, None
+    for ep in todo:
+        if ep.task != env_task:
+            if env is not None:
+                env.close()
+            env, instruction = get_libero_env(suite.get_task(ep.task), "openvla", resolution=256)
+            env_task, policy = ep.task, make_policy(instruction)
+            init_states = suite.get_task_init_states(ep.task)
+        set_seed_everywhere(ep.seed)
+        arrays, meta = run_episode(env, init_states[ep.init], policy, ep.seed,
+                                   SETTINGS["max_steps"], SETTINGS["wait_steps"])
+        store.save(ep, arrays, {**meta, **run_info, "instruction": instruction})
+        print(json.dumps({**ep._asdict(), **meta}), flush=True)
+    env.close()
+
+
+if __name__ == "__main__":
+    main()
