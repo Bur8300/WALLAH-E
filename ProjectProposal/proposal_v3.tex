@@ -1,0 +1,224 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=1.7cm]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath}
+
+\setlist{nosep,leftmargin=*}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5.5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3.5pt}{1.5pt}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.07}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Which Monitor Should Trigger Recovery? Cascaded, Failure-Mode-Aware Runtime Monitoring for Closed-Loop Recovery of Vision-Language-Action Policies\par}
+\vspace{3pt}
+YZV406E Robotics --- Term Project Proposal (Second Round)\\
+\textbf{Team:} Berkay Türk, Burak Emre Polat, Metin Furkan Amarat \quad \textbf{Date:} 06.12.2026
+\end{center}
+
+\section{Problem Description and Primary Reference Paper}
+
+\subsection{Problem}
+Generalist Vision-Language-Action (VLA) policies such as OpenVLA~\cite{openvla} can execute language-conditioned manipulation tasks, yet they still fail often on multi-step horizons. On LIBERO-Long (LIBERO-10)~\cite{libero}, the released OpenVLA-7B checkpoint succeeds in only 53.7\% of episodes (\cite{openvla}, Table~12); our pilot reproduced 56\% (Section~\ref{sec:pilot}). Because retraining a 7B policy for every failure case is impractical on a single GPU, we ask how to make a frozen VLA more reliable at runtime. That requires a monitor that catches failures early enough for recovery to work, runs fast enough inside the control loop, and triggers a recovery action that improves task completion.
+
+Existing approaches each address only part of this loop. Fast probes over internal policy features, like SAFE~\cite{safe}, run at every step with negligible overhead, but output only a scalar score and never intervene. External Vision-Language Model (VLM) monitors like AHA~\cite{aha} can diagnose \emph{why} a failure occurred, but are too slow to query at every control step. Meanwhile, frozen-VLA recovery methods such as Backtrack~\cite{backtrack} apply the same generic rewind to every failure regardless of its cause. We study two linked questions: \textbf{how can we combine a fast internal probe with an on-demand VLM to keep runtime cost low, and does selecting the recovery action from the diagnosed failure mode outperform generic rewind-and-retry?}
+
+\subsection{Primary Reference Paper}
+Q.~Gu, Y.~Ju, S.~Sun, I.~Gilitschenski, H.~Nishimura, M.~Itkina, and F.~Shkurti, \textbf{``SAFE: Multitask Failure Detection for Vision-Language-Action Models,''} \emph{NeurIPS}, 2025~\cite{safe}.
+
+\textbf{Summary.} SAFE introduces \emph{multitask failure detection}, training one lightweight detector to monitor a VLA across many manipulation tasks, including unseen ones. At each step, SAFE reads the VLA's final-layer hidden representation right before action decoding and passes it to a small MLP or LSTM that predicts a scalar failure score. The detector trains solely on the policy's own successful and failed rollouts (labeled by episode outcome), and sets its alarm threshold using functional conformal prediction over full score curves so the episode-level false-alarm rate is bounded. SAFE is evaluated on OpenVLA, $\pi_0$, and $\pi_0$-FAST across LIBERO-10, SimplerEnv, and a real Franka robot~\cite{safe}.
+
+\textbf{Why we chose SAFE.} SAFE is original research from an approved venue (NeurIPS 2025) within the 2024--2026 window and already has 149 citations (Semantic Scholar, 10.11.2026). It connects two course topics, \emph{Robot Failure Detection and Recovery} and \emph{VLA Models}, and its public code and OpenVLA--LIBERO rollouts allow a faithful reproduction. Crucially, SAFE stops at raising a scalar alarm without diagnosing the failure mode or executing recovery, which gives us a clear research gap to build on.
+
+\section{Related Work and Positioning}
+Prior work on VLA runtime reliability falls into four main directions; our project bridges the first three.
+
+\textbf{Internal-feature monitors.} SAFE~\cite{safe} and related uncertainty detectors monitor hidden activations or action distributions already computed during the policy's forward pass, keeping latency minimal. However, they output only a scalar score and do not recover. We adopt SAFE as our cheap Stage-1 filter (M1) and extend it with diagnosis and recovery.
+
+\textbf{External VLM and visual-program monitors.} AHA~\cite{aha} fine-tunes a 13B VLM on multi-view keyframes to judge sub-task success and explain failures in text, while Code-as-Monitor~\cite{cam} uses a VLM to generate geometric constraint-checking programs. Both offer rich failure diagnosis, but incur high inference cost and have not been compared against internal probes on identical rollouts at matched latency. Instead of running a heavy VLM continuously, we invoke a compact 4B VLM (M2) only on demand and benchmark probes, VLMs, and their cascade at equal wall-clock latency.
+
+\textbf{Closed-loop recovery and benchmarks.} Backtrack~\cite{backtrack} attaches a small failure head ($<1\%$ of VLA parameters) to a frozen VLA and retraces recent end-effector poses backward before retrying, cutting LIBERO-Long failures by 19--48\% (up to +7.4 points), but always runs the same generic rewind regardless of failure type. RESCUE~\cite{rescue} audits monitors via counterfactual rollouts and shows that detection AUC alone overstates true recoverability. LIBERO-RECOVER~\cite{libero_recover} and RoboRecover~\cite{roborecover} introduce recovery benchmarks whose scenarios we can reuse if code is public in time. We use Backtrack-style rewind as our main recovery baseline, test mode-conditioned recovery at the same intervention budget, and adopt RESCUE's insight via an oracle-timed recovery ceiling.
+
+\textbf{Proactive test-time steering.} VeriVLA~\cite{verivla}, DreamSteer~\cite{dreamsteer}, and Back to the Familiar Future (B2FF)~\cite{b2ff} train latent world models to steer or verify actions \emph{before} errors occur. Our project is complementary: we focus on lightweight reactive monitoring and closed-loop recovery for frozen policies without training a world model.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.3cm}L@{}}
+\toprule
+\textbf{Method} & \textbf{Monitor Cost} & \textbf{Failure Mode} & \textbf{Closed-Loop Recovery} & \textbf{How Our Project Differs}\\
+\midrule
+SAFE~\cite{safe} & Every-step probe & No (scalar) & None & Our Stage-1 baseline; we add VLM diagnosis and recovery\\
+AHA~\cite{aha} & Heavy 13B VLM & Yes (text) & None & Inspires Stage-2 grid input; we use on-demand 4B VLM + control\\
+Code-as-Monitor~\cite{cam} & VLM + program & Constraint type & Planner re-plan & Planner-level; not compared to VLA probes at matched latency\\
+Backtrack~\cite{backtrack} & Every-step head & No (scalar) & Generic rewind & Our main recovery baseline; ignores what caused the failure\\
+RESCUE~\cite{rescue} & Offline audit & No & Counterfactual eval & Motivates our oracle recoverability ceiling\\
+\textbf{Ours} & \textbf{Cascaded probe$\rightarrow$VLM} & \textbf{Yes (6 classes)} & \textbf{Failure-mode-aware} & \textbf{Couples low-cost diagnosis with tailored closed-loop recovery}\\
+\bottomrule
+\end{tabularx}}
+
+\section{Environment, Benchmark, and Dataset}
+\begin{tabularx}{\linewidth}{@{}p{2.2cm}LL@{}}
+\toprule
+\textbf{Component} & \textbf{Choice} & \textbf{Justification}\\
+\midrule
+Benchmark & \textbf{LIBERO}~\cite{libero}: main suite \textbf{LIBERO-Long}, plus LIBERO-Goal and optional LIBERO-Plus perturbations~\cite{libero_plus} & Used in SAFE~\cite{safe} and Backtrack~\cite{backtrack}; long-horizon tasks naturally fail often without artificial faults, and fixed initial states enable fair paired comparisons.\\
+Base policy & \textbf{OpenVLA-7B} LIBERO-10 checkpoint~\cite{openvla}, frozen (inference only) & Matches SAFE's LIBERO setup so released code and rollouts apply directly; fits on one GPU ($\sim$15.5\,GB in bf16, measured in pilot).\\
+Dataset & SAFE's released OpenVLA--LIBERO rollouts (21\,GB)~\cite{safe} + our own logged rollouts & Released rollouts enable offline M1 training immediately; our rollouts add keyframes and simulator states for failure-mode labeling and closed-loop tests.\\
+Compute & Single GPU (96\,GB Colab G4 or 24\,GB) & Verified in pilot (Section~\ref{sec:pilot}).\\
+\bottomrule
+\end{tabularx}
+
+\section{Challenges and Limitations of the Primary Paper}
+\begin{enumerate}
+\item \textbf{Detection is decoupled from recovery.} SAFE raises a scalar score and never intervenes~\cite{safe}. As RESCUE~\cite{rescue} shows on OpenVLA-OFT~\cite{openvla_oft} over LIBERO-Plus~\cite{libero_plus}, at a 0.5 alarm threshold only 14 of 66 failures recover under plain continuation versus 34 of 66 with active scripted recovery, confirming that high detector AUC alone does not guarantee recoverable alarms.
+\item \textbf{No matched-latency comparison across monitor families.} SAFE compares probes against uncertainty baselines, AHA~\cite{aha} against VLMs, and Code-as-Monitor~\cite{cam} against planners; probes and VLMs have not been compared on the same rollouts at equal compute cost.
+\item \textbf{Failure type is unused during recovery.} VLM monitors can identify \emph{why} a failure occurred~\cite{aha}, whereas frozen-VLA recovery like Backtrack~\cite{backtrack} executes the same rewind for every error.
+\item \textbf{Runtime overhead is under-reported.} AHA omits latency~\cite{aha}, and SAFE reports detection speed in control steps rather than wall-clock milliseconds per step.
+\end{enumerate}
+
+\section{Proposed Method and Novel Contributions}
+
+\subsection{Two-Stage Cascaded Monitor (M1 $\rightarrow$ M2)}
+To keep runtime cost low without losing failure diagnosis, we pair a cheap every-step probe with an on-demand VLM classifier:
+\begin{itemize}
+\item \textbf{M1 (Internal-feature probe, every step).} A SAFE-style MLP/LSTM~\cite{safe} over OpenVLA's 4096-d final-layer hidden state, trained on SAFE's released rollouts plus ours. Instead of hand-tuning thresholds, we calibrate two cutoffs $\tau_{\text{low}} < \tau_{\text{high}}$ via functional conformal prediction at two miscoverage levels ($\alpha_{\text{low}}, \alpha_{\text{high}}$). Because functional conformal prediction scores each successful calibration episode by its peak score over time, a looser $\alpha_{\text{low}}$ and stricter $\alpha_{\text{high}}$ directly yield an early-warning threshold and a high-confidence alarm threshold with controlled episode-level false-alarm rates.
+\item \textbf{M2 (Compact VLM classifier, on demand).} We adapt Qwen3-VL-4B~\cite{qwen3vl} with LoRA~\cite{lora}. We pick a 4B model instead of AHA's 13B VLM~\cite{aha} so M2 fits alongside frozen OpenVLA-7B (15.5\,GB) on one GPU and answers quickly inside the control loop. Following AHA's format, M2 takes a multi-view keyframe grid (recent workspace + wrist frames) and the task instruction, and outputs a binary failure judgment plus one of six mutually exclusive labels: \emph{grasp miss}, \emph{in-grasp slip}, \emph{object drop}, \emph{no progress}, \emph{wrong object}, and \emph{wrong placement}. Training labels are generated automatically from LIBERO simulator state via explicit physical rules: closing near the target without contact (\emph{grasp miss}), contact loss during lift (\emph{in-grasp slip}), height drop mid-transport (\emph{object drop}), stagnant EE and object positions (\emph{no progress}), grasping a non-target object (\emph{wrong object}), and releasing outside the target goal region (\emph{wrong placement}).
+\item \textbf{Cascade routing.} At step $t$, if $s_t < \tau_{\text{low}}$, execution continues with no VLM call. If $s_t \in [\tau_{\text{low}}, \tau_{\text{high}}]$ (uncertainty band), M2 is queried both to verify the failure and to classify its mode. If $s_t > \tau_{\text{high}}$ (high-confidence alarm), M2 is called once solely to classify the failure mode so the recovery controller selects the right primitive.
+\end{itemize}
+
+\subsection{Failure-Mode-Aware Recovery Strategies}
+All recoveries execute physically in closed loop through LIBERO's Operational Space Controller (OSC) with \textbf{no simulator resets or teleports}. Every recovery method shares three safeguards for safety and fair comparison: a cap of $N_{\max}=2$ recoveries per episode, a post-recovery cooldown of $C$ steps (10--15 steps) so M1 does not re-trigger on the recovery motion itself, and \textbf{loop-breaking on resume}. Because OpenVLA-7B defaults to greedy action decoding, resuming from an identical pose and view with the same prompt repeats the exact same mistake; we therefore apply a small lateral offset ($\pm 1\text{--}2$\,cm in $x,y$) or brief non-greedy sampling on the first few resumed steps. M2's failure-mode label selects one of three primitives:
+
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.7cm}L@{}}
+\toprule
+\textbf{Primitive} & \textbf{Assigned Failure Modes} & \textbf{Target Pose / Input and Resume Rule}\\
+\midrule
+\textbf{(a) Re-approach} & \emph{grasp miss}, \emph{in-grasp slip} & Buffered pre-grasp pose (or $+z$ retract), open gripper, small lateral offset\\
+\textbf{(b) Rewind} (Backtrack) & \emph{object drop}, \emph{no progress} & Reverse OSC waypoints to latest safe $t_{\text{safe}}$ ($s_t < \tau_{\text{low}}$), retry perturbation\\
+\textbf{(c) Re-prompt} & \emph{wrong object}, \emph{wrong placement} & Release and $+z$ retract if holding wrong object, substitute LIBERO sub-instruction\\
+\bottomrule
+\end{tabularx}}
+
+\begin{itemize}
+\item \textbf{Re-approach (\emph{grasp miss}, \emph{in-grasp slip}).} Throughout each rollout we store a rolling proprioceptive buffer of end-effector (EE) poses and gripper commands $(p_t, R_t, g_t)$, using no privileged ground-truth object poses at test time. When triggered, we scan backward for the latest gripper-closing transition $t_{\text{close}}$ and define the pre-grasp pose $(p_{\text{pre}}, R_{\text{pre}})$ as the recorded EE pose $k_{\text{pre}}$ steps earlier (8--12 steps before closing, while the arm was aligned above the object). If no closing event appears in the buffer, we fall back to a vertical $+z$ retract ($8\text{--}10$\,cm lift with the gripper open). To reach $(p_{\text{pre}}, R_{\text{pre}})$, the controller opens the gripper (releasing any slipped grasp), tracks linearly interpolated Cartesian waypoints via OSC, adds a small $\pm 1\text{--}2$\,cm lateral offset, and returns control to OpenVLA.
+\item \textbf{Backtrack-style rewind (\emph{object drop}, \emph{no progress}).} Backtrack~\cite{backtrack} avoids retraining by logging recent robot states and driving the arm backward along the saved trajectory whenever its failure head triggers. We use Backtrack both as our generic-recovery baseline (run on every alarm) and as our targeted \textbf{Rewind} primitive. We buffer $(p_t, R_t, g_t, s_t)$ over a sliding window of $H_{\max}$ steps (40--60 steps). On trigger, we find the latest safe checkpoint $t_{\text{safe}}$ where M1 stayed below $\tau_{\text{low}}$ for 5 consecutive steps, avoiding stopping mid-failure. The arm then tracks reverse-interpolated OSC waypoints back to $t_{\text{safe}}$. To prevent dragging or colliding with scene objects, the gripper opens if an object was dropped or when rewinding past a grasp event, and stays closed if the arm simply stalled mid-transport. At $t_{\text{safe}}$, OpenVLA resumes under cooldown with mild retry perturbation.
+\item \textbf{Re-prompt (\emph{wrong object}, \emph{wrong placement}).} Every LIBERO-Long task has an ordered sub-goal list in its BDDL task file (e.g., placing two target items into a basket). Because OpenVLA-7B LIBERO-10 is fine-tuned on LIBERO's exact phrasing, arbitrary free-form VLM prompts can degrade performance. When M2 predicts \emph{wrong object} or \emph{wrong placement}, we pass the task's sub-goal list to M2 so it identifies the incomplete or violated sub-goal, and a deterministic template formats a focused LIBERO-style sub-instruction (e.g., narrowing \emph{``put both the alphabet soup and the tomato sauce in the basket''} to \emph{``pick up the tomato sauce and put it in the basket''}). Before re-querying OpenVLA, if the gripper holds the wrong object, OSC executes a release and $+z$ retract ($8\text{--}10$\,cm) to a neutral clearance pose. We then substitute the sub-instruction into OpenVLA's language encoder for a fixed horizon (or until sub-goal completion), and restore the original task prompt afterward.
+\end{itemize}
+
+\subsection{Expected Contributions}
+\begin{enumerate}
+\item A \textbf{cascaded probe$\rightarrow$VLM monitor} designed to match frequent VLM detection accuracy at a fraction of its inference cost.
+\item A controlled study of \textbf{failure-mode-aware recovery} for frozen VLAs against generic Backtrack-style rewind at equal intervention budgets.
+\item A \textbf{matched-latency benchmark} comparing internal probes, VLMs, and their cascade on identical LIBERO rollouts.
+\item An \textbf{oracle-timed recovery ceiling} (motivated by RESCUE~\cite{rescue}) so closed-loop gains remain interpretable as a fraction of what is recoverable.
+\end{enumerate}
+
+\section{Research Questions and Evaluation Plan}
+\begin{itemize}
+\item \textbf{RQ1 (Detection vs.\ cost):} Does the M1$\rightarrow$M2 cascade reach a ROC-AUC within 0.02 of running M2 every $k$ steps while using $\le$20\% of M2's calls?
+\item \textbf{RQ2 (Recovery gain):} At the same intervention budget ($N_{\max}=2$), does failure-mode-aware recovery raise LIBERO-Long success by $\ge$5 percentage points over generic rewind-and-retry, and what share of the oracle ceiling does it capture?
+\end{itemize}
+
+Each team member owns the design and execution of one core experiment:
+
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.0cm}>{\raggedright\arraybackslash}p{2.7cm}L@{}}
+\toprule
+\textbf{ID} & \textbf{Owner} & \textbf{Experiment Design and Measured Outcomes}\\
+\midrule
+\textbf{Exp~1} & Burak Emre Polat & \textbf{RQ1a (Probe, Cascade Band \& Closed-Loop Baselines):} Reproduce SAFE (M1) on released + own LIBERO-Long rollouts; sweep $[\tau_{\text{low}}, \tau_{\text{high}}]$ across LIBERO-Long and LIBERO-Goal/perturbed scenes (ROC-AUC, F1, time-to-detection, false alarms, M2 call rate); run the first four paired LIBERO-Long closed-loop baselines: (1) open-loop policy, (2) blind periodic retry, (3) M1 + generic rewind, and (4) Backtrack-style rewind-and-retry.\\
+\textbf{Exp~2} & Berkay Türk & \textbf{RQ1b (Matched-Latency Monitor Comparison, M2 \& Prompt Sensitivity):} Compare M1-only, M2-only (every $k$ steps), and M1$\rightarrow$M2 cascade at matched ms/step latency; ablate zero-shot vs.\ LoRA-finetuned Qwen3-VL-4B with per-class failure-mode F1 and confusion matrix; run the early OpenVLA prompt sensitivity test.\\
+\textbf{Exp~3} & Metin Furkan Amarat & \textbf{RQ2 (Full Closed-Loop Recovery \& Oracle Ceiling):} Run the final two paired LIBERO-Long closed-loop configurations---(5) full M1$\rightarrow$M2 + failure-mode-aware recovery and (6) oracle monitor + oracle-timed recovery (upper bound)---and evaluate generic vs.\ mode-specific recovery against Burak's paired baseline runs.\\
+\bottomrule
+\end{tabularx}}
+
+\textbf{Metrics, statistics, and reproducibility.} Detection metrics: ROC-AUC, F1, time-to-detection (steps), false alarms/episode, wall-clock latency (ms/step), and M2 calls/episode. Closed-loop metrics: task success rate, success gained per intervention, recovery success rate, fraction of oracle ceiling, and episode wall-clock time. Main configurations run 50 episodes/task across 2 seeds on LIBERO's fixed initial states, reporting mean $\pm$ 95\% bootstrap CI and paired McNemar's test. All seeds, configs, rollout logs, and labeling scripts will be versioned in our shared repository.
+
+\section{Feasibility, Risks, and Timeline}
+
+\subsection{Pilot Results (completed 04.11.2026, single 96\,GB GPU)}\label{sec:pilot}
+On LIBERO-10 (10 tasks $\times$ 5 episodes), frozen OpenVLA-7B reached \textbf{56\%} success (28/50; paper reports 53.7\%~\cite{openvla}) at 4.8\,Hz (127\,ms/step), or $\sim$8.3 steps/s with 5 parallel workers, while logging 4096-d hidden features. A probe trained on only those 50 episodes yielded no signal (ROC-AUC $\approx 0.4$), confirming why SAFE's released 21\,GB rollouts are essential for M1. Total estimated compute is $\approx$130--150 GPU-hours (500 eval episodes $\approx$ 8--9 GPU-h; $\sim$1{,}000 training rollouts $\approx$ 17 GPU-h; M2 LoRA $\approx$ 5--10 GPU-h; closed-loop runs $\approx$ 100 GPU-h), feasible on one GPU.
+
+\subsection{Risks and Timeline}
+\begin{tabularx}{\linewidth}{@{}p{4.5cm}L@{}}
+\toprule
+\textbf{Risk} & \textbf{Mitigation}\\
+\midrule
+Closed-loop rollouts too slow & Run 5+ parallel workers (measured); if needed, reduce eval episodes/task from 50 to 25 while keeping paired initial states.\\
+M2 weak with limited labels & Use zero-shot Qwen3-VL-4B as a fallback baseline and report LoRA fine-tuning as an ablation.\\
+Re-prompt sensitivity or low recoverability~\cite{rescue} & Test OpenVLA prompt sensitivity early; restrict RQ2 to pick-and-place sub-tasks if needed; the oracle ceiling keeps modest gains interpretable.\\
+Scope overrun & Drop optional LIBERO-Plus perturbations first, then LIBERO-Goal.\\
+\bottomrule
+\end{tabularx}
+
+\textbf{Timeline.} \textbf{Completed:} First-round proposal (10.11), pilot rollouts, environment freeze, and second-round revision (06.12). \textbf{07--13.12:} Finish M1 reproduction and cascade calibration (Exp~1); complete simulator-state labeling and M2 LoRA training (Exp~2); finalize recovery primitives. \textbf{14--22.12:} Run closed-loop recovery experiments and ablations (Exp~3). \textbf{23--27.12:} Statistical analysis, figures, report, and demo video. \textbf{28--30.12:} Slides, Q\&A rehearsal, and presentation on 30.12.
+
+\section{Team Roles and Individual Contributions}
+Every member actively owns a core part of the methodology and designs and executes one main experiment:
+
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{5.5cm}L@{}}
+\toprule
+\textbf{Member} & \textbf{Methodology Ownership} & \textbf{Owned Experiment \& Deliverables}\\
+\midrule
+\textbf{Burak Emre Polat} & Stage-1 probe \textbf{M1} (SAFE reproduction \& conformal calibration $[\tau_{\text{low}}, \tau_{\text{high}}]$), LIBERO rollout/logging pipeline, and \textbf{Backtrack-style Rewind} + M1 baselines & \textbf{Exp~1 (RQ1a + Baselines):} Trained M1, cascade band ablations (LIBERO-Long + Goal/Plus), rollout dataset, and closed-loop runs (1)--(4); \emph{report lead}.\\
+\textbf{Berkay Türk} & Automated 6-class simulator-state \textbf{failure-mode labeler}, Stage-2 VLM \textbf{M2} (Qwen3-VL-4B LoRA, keyframe grid), and \textbf{Re-prompt BDDL/language module} & \textbf{Exp~2 (RQ1b + Prompt Test):} Trained M2, zero-shot vs.\ LoRA ablation, per-class F1/confusion matrix, matched-latency comparison, prompt sensitivity test; \emph{stats/plotting \& slides lead}.\\
+\textbf{Metin Furkan Amarat} & Shared closed-loop \textbf{OSC control \& safety framework} ($N_{\max}=2$, cooldown, loop-breaking, buffer), \textbf{Re-approach} + Re-prompt release/retract, full cascade integration, and \textbf{oracle ceiling} & \textbf{Exp~3 (RQ2 --- Full System \& Oracle):} Closed-loop runs (5)--(6), generic vs.\ mode-specific recovery ablation (paired with Exp~1 baselines); \emph{demo video lead}.\\
+\bottomrule
+\end{tabularx}}
+
+Git commits and a contribution log track work; each member writes and defends their own sections, while shared deliverables (report, CI/McNemar scripts, slides, demo) are coordinated by the leads above.
+
+\clearpage
+\begingroup
+\small\sloppy
+\begin{thebibliography}{16}
+\setlength{\itemsep}{2pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{openvla} M.~J. Kim, K.~Pertsch, S.~Karamcheti, T.~Xiao, A.~Balakrishna, S.~Nair, R.~Rafailov, E.~Foster, G.~Lam, P.~Sanketi, Q.~Vuong, T.~Kollar, B.~Burchfiel, R.~Tedrake, D.~Sadigh, S.~Levine, P.~Liang, and C.~Finn, ``OpenVLA: An open-source vision-language-action model,'' in \emph{Proc. Conf. Robot Learning (CoRL)}, PMLR vol.~270, 2024.
+
+\bibitem{libero} B.~Liu, Y.~Zhu, C.~Gao, Y.~Feng, Q.~Liu, Y.~Zhu, and P.~Stone, ``LIBERO: Benchmarking knowledge transfer for lifelong robot learning,'' in \emph{Proc. NeurIPS Datasets and Benchmarks Track}, 2023.
+
+\bibitem{safe} Q.~Gu, Y.~Ju, S.~Sun, I.~Gilitschenski, H.~Nishimura, M.~Itkina, and F.~Shkurti, ``SAFE: Multitask failure detection for vision-language-action models,'' in \emph{Proc. Advances in Neural Information Processing Systems (NeurIPS)}, 2025. arXiv:2506.09937.
+
+\bibitem{aha} J.~Duan, W.~Pumacay, N.~Kumar, Y.~R. Wang, S.~Tian, W.~Yuan, R.~Krishna, D.~Fox, A.~Mandlekar, and Y.~Guo, ``AHA: A vision-language-model for detecting and reasoning over failures in robotic manipulation,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2025.
+
+\bibitem{backtrack} T.~Landeg and T.~Tambe, ``If at first you don't succeed, backtrack: Lightweight recovery for frozen VLAs,'' arXiv:2610.32941, 2026.
+
+\bibitem{cam} E.~Zhou, Q.~Su, C.~Chi, Z.~Zhang, Z.~Wang, T.~Huang, L.~Sheng, and H.~Wang, ``Code-as-Monitor: Constraint-aware visual programming for reactive and proactive robotic failure detection,'' in \emph{Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)}, 2025, pp.~6919--6929.
+
+\bibitem{rescue} D.~Ahmedt-Aristizabal, A.~Khamis, M.~A. Armin, and L.~Petersson, ``RESCUE: Is this alarm worth acting on? Counterfactual evaluation of VLA runtime monitors,'' arXiv:2610.13516, 2026.
+
+\bibitem{libero_recover} L.~Liu, Z.~Bao, L.~Zhang, Z.~Song, W.~Yang, Y.~Zhuang, S.~Tao, W.~Liu, C.~Jia, and H.~Lu, ``LIBERO-RECOVER: Beyond task success towards failure recovery in robotic manipulation models,'' arXiv:2609.05178, 2026.
+
+\bibitem{roborecover} Y.~Li, C.~Zhao, Z.~Wang, J.~Wang, C.~Shao, Y.~Lin, H.~Shen, and J.~Zhang, ``RoboRecover: Benchmarking robot policy recovery under execution deviations,'' arXiv:2609.28952, 2026.
+
+\bibitem{verivla} X.~Sun, Y.~Lu, Y.~Liu, X.~Fan, X.~Chen, Z.~Liu, and H.~Zhao, ``VeriVLA: Adaptive test-time verification for flow-based VLAs with latent world models,'' arXiv:2610.21985, 2026.
+
+\bibitem{dreamsteer} H.~Cui, S.~Arnaud, A.~Majumdar, D.~Dugas, E.~Aljalbout, K.~Desingh, K.~M. Jatavallabhula, and F.~Meier, ``DreamSteer: Latent world models can steer VLA policies during deployment without any finetuning,'' arXiv:2607.02865, 2026.
+
+\bibitem{b2ff} S.~Shin, J.~Kim, H.~Park, H.~Kim, H.~Lee, H.-S. Kim, and B.-T. Zhang, ``Back to the familiar future: Failure recovery for VLA policies via pre-imagined milestone selection,'' arXiv:2606.09258, 2026.
+
+\bibitem{libero_plus} S.~Fei, S.~Wang, J.~Shi, Z.~Dai, J.~Cai, P.~Qian, L.~Ji, X.~He, S.~Zhang, Z.~Fei, J.~Fu, J.~Gong, and X.~Qiu, ``LIBERO-Plus: A progressive robustness benchmark for visual-language-action models,'' in \emph{Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)}, 2026, pp.~38574--38583.
+
+\bibitem{openvla_oft} M.~J. Kim, C.~Finn, and P.~Liang, ``Fine-tuning vision-language-action models: Optimizing speed and success,'' in \emph{Proc. Robotics: Science and Systems (RSS)}, 2025.
+
+\bibitem{qwen3vl} Qwen Team, ``Qwen3-VL technical report,'' arXiv:2511.21631, 2025.
+
+\bibitem{lora} E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen, ``LoRA: Low-rank adaptation of large language models,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2022.
+
+\end{thebibliography}
+\endgroup
+\end{document}

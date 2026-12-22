@@ -1,0 +1,11 @@
+# Only the proposal and the pilot code are tracked
+/*
+!/.gitignore
+!/README.md
+!/pilot_experiments/
+!/ProjectProposal/
+/ProjectProposal/*
+!/ProjectProposal/proposal_v3.tex
+!/ProjectProposal/proposal_v3.pdf
+.DS_Store
+__pycache__/
