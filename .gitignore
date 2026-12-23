@@ -5,6 +5,7 @@
 !/pilot_experiments/
 !/rollouts/
 !/recovery/
+!/diagnosis/
 !/ProjectProposal/
 /ProjectProposal/*
 !/ProjectProposal/proposal_v3.tex

@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 
+from diagnosis.labeler import Facts
 from recovery.controller import CLOSE, OPEN
 from rollouts import configs
 from rollouts.run_rollouts import SETTINGS, parse_args, planned, run_settings
@@ -51,7 +52,7 @@ def test_open_loop_is_the_plain_policy():
     assert info == {}
 
 
-@pytest.mark.parametrize("name", [c for c in configs.CONFIGS if c != "open_loop"])
+@pytest.mark.parametrize("name", [c for c in configs.CONFIGS if c not in ("open_loop", "oracle")])
 def test_every_closed_loop_configuration_recovers_and_logs_it(name):
     _, _, info = rollout(name)
     assert len(info["recoveries"]) == 2
@@ -63,6 +64,21 @@ def test_baselines_always_rewind_and_never_use_the_vlm(name):
     _, _, info = rollout(name)
     assert {e["primitive"] for e in info["recoveries"]} == {"rewind"}
     assert info["vlm_calls"] == 0
+
+
+def test_the_oracle_alarms_on_the_true_failure(monkeypatch):
+    # The arm closes at once beside the soup and never holds it.
+    rng = np.random.default_rng(0)
+
+    def facts(env, gripper):
+        return Facts(rng.normal(size=3) * 0.02, gripper > 0, {"soup": np.zeros(3)},
+                     frozenset(), {"soup": False})
+
+    monkeypatch.setattr(configs, "read_facts", facts)
+    _, _, info = rollout("oracle")
+    assert [e["mode"] for e in info["recoveries"]] == ["grasp_miss"] * 2
+    assert info["vlm_calls"] == 0
+    json.dumps(info)
 
 
 def test_the_full_system_uses_the_diagnosed_mode():
