@@ -7,8 +7,9 @@ torch = pytest.importorskip("torch")
 
 from monitor import train
 from monitor.data import Episode, load_ours, load_safe
-from monitor.evaluate import band_sweep, matched
-from monitor.metrics import alarm_stats
+from monitor.evaluate import auc_by_time, band_sweep, evaluate, matched, rewind_targets
+from monitor.metrics import alarm_stats, peaks
+from monitor.model import load_model
 from monitor.probe import HALVES, Score, held_out, load_probe, pool
 from rollouts.store import Episode as Key, Store
 
@@ -99,8 +100,47 @@ def test_band_sweep_and_matched_false_alarms():
     rng = np.random.default_rng(0)
     failed = [i % 2 == 1 for i in range(200)]
     scores = [rng.random(100) * (1 if f else 0.9) for f in failed]
-    rows = band_sweep(scores, [i % 50 for i in range(200)], failed)
+    calibration = peaks([rng.random(100) * 0.9 for _ in range(40)])
+    rows = band_sweep(scores, failed, calibration)
     assert all(0 < r["m2_share"] <= 1 for r in rows)
-    wide, narrow = rows[0], [r for r in rows if r["alpha_low"] == 0.1][0]
+    wide, narrow = rows[0], [r for r in rows if r["alpha_low"] == 0.2][0]
     assert wide["m2_share"] > narrow["m2_share"]
     assert alarm_stats(matched(scores, failed, 10), failed)["false_alarms"] == 10
+    assert {r["alpha_high"] for r in band_sweep(scores, failed, calibration[:12])} == {0.1}  # too few for 0.05
+
+
+def test_roc_auc_among_episodes_still_running_does_not_reward_length():
+    # Scores only depend on time; successes end at 200 or 400 steps.
+    scores = [np.linspace(0, 1, 520)[:n] for n in [520] * 40 + [200, 400] * 20]
+    result = auc_by_time(scores, [True] * 40 + [False] * 40)
+    assert result[260] == dict(all=0.75, still_running=0.5, n_still_running=60)
+    assert np.isnan(result[520]["still_running"])
+
+
+def test_rewind_targets_counts_alarms_without_a_safe_step():
+    pos = np.stack([0.01 * np.arange(200), np.zeros(200), np.zeros(200)], axis=1)
+    stopped = pos.copy()
+    stopped[90:] = pos[90]
+    late, early, none = np.zeros(200), np.zeros(200), np.zeros(200)
+    late[150:] = 1                    # safe until the alarm
+    early[20:], early[150:] = 0.5, 1  # last safe step 130 steps before the alarm
+    found = rewind_targets([late, early, late, none], [pos, pos, stopped, pos], 0.3, 0.9)
+    assert (found["alarms"], found["no_safe_step"], found["of_these_safe_but_too_close"]) == (3, 1, 0)
+    still = np.zeros((200, 3))
+    found = rewind_targets([late], [still], 0.3, 0.9)
+    assert (found["no_safe_step"], found["of_these_safe_but_too_close"]) == (1, 1)
+
+
+def test_each_probe_is_judged_only_on_its_own_scores_and_thresholds(probes):
+    rng = np.random.default_rng(0)
+    episodes = [Episode(0, i, i % 3 > 0, rng.normal(size=(80, DIM)).astype(np.float16),
+                        np.cumsum(rng.normal(size=(80, 3)), 0)) for i in range(50)]
+    for name in HALVES:
+        model = load_model(probes / f"probe_{name}.pt")
+        result, unseen, scores = evaluate(name, model, episodes, dict(tau_low=0.1, tau_high=0.2))
+        assert result["episodes"] == 25 and not {e.init for e in unseen} & set(HALVES[name])
+        cal = [e for e in episodes if e.init in train.split(name)[1] and e.success]
+        assert result["calibration_successes"] == len(cal)
+        for row in result["band_sweep"]:
+            assert row["tau_low"] in [s.max() for s in train.score_all(model, cal)]
+        json.dumps(result)
