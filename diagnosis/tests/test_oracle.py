@@ -5,13 +5,14 @@ import pytest
 
 from diagnosis.labeler import Facts, Rules
 from diagnosis.oracle import FAILING, SAFE, Oracle, true_sub_instruction
+from recovery.controller import RecoveryConfig
 
 R = Rules()
 
 
 def run(plan, steps, can_alarm=lambda t: True):
     """plan(t) -> (closing, grasped object or None, eef). Returns (outputs, rows)."""
-    now, rows, out = {}, deque(maxlen=60), []
+    now, rows, out = {}, deque(maxlen=RecoveryConfig().buffer_steps), []
 
     def facts():
         closing, held, eef = plan(now["t"])
@@ -34,7 +35,7 @@ def moving(t):
 def test_alarms_with_the_mode_after_the_grace_period():
     out, _ = run(lambda t: (t >= 20, None, moving(t)), 100)
     assert out[-1] == (FAILING, "grasp_miss")
-    assert len(out) - 1 == 20 + R.close_steps + 10
+    assert len(out) - 1 == 20 + 60
 
 
 def test_steps_since_the_failure_began_are_marked_unsafe():
@@ -49,14 +50,14 @@ def test_no_alarm_if_the_policy_grasps_again_in_time():
 
 
 def test_no_progress_leaves_steps_to_rewind_to():
-    out, rows = run(lambda t: (False, None, moving(min(t, 50))), 200)
+    out, rows = run(lambda t: (False, None, moving(min(t, 150))), 250)
     assert out[-1][1] == "no_progress"
-    assert sum(r["score"] == SAFE for r in rows) >= 5
+    assert sum(r["score"] == SAFE for r in rows) >= 30
 
 
 def test_an_alarm_waits_until_recovery_is_allowed():
-    out, _ = run(lambda t: (t >= 20, None, moving(t)), 100, can_alarm=lambda t: t >= 70)
-    assert len(out) - 1 == 70 and out[-1][1] == "grasp_miss"
+    out, _ = run(lambda t: (t >= 20, None, moving(t)), 100, can_alarm=lambda t: t >= 90)
+    assert len(out) - 1 == 90 and out[-1][1] == "grasp_miss"
 
 
 def test_a_contact_flicker_does_not_cancel_a_wrong_object():
@@ -69,7 +70,7 @@ def test_a_contact_flicker_does_not_cancel_a_wrong_object():
 
     now, out = {}, []
     oracle = Oracle(facts, deque())
-    for now["t"] in range(40):
+    for now["t"] in range(100):
         out.append(oracle(None, None)[1])
     assert "wrong_object" in out
 

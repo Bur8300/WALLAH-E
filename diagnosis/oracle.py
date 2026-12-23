@@ -9,11 +9,11 @@ TAU_LOW = 0.5  # for a rewind that looks for steps scored as safe
 class Oracle:
     """facts() -> Facts for the current state. rows: the controller's pose buffer.
 
-    Waits `grace` steps before alarming, because the policy sometimes fixes its
-    own mistake, such as by grasping again.
+    Alarms `grace` steps after the failure began, because the policy often fixes
+    its own mistake, such as by grasping again. A stall takes as long to detect.
     """
 
-    def __init__(self, facts, rows, grace=10):
+    def __init__(self, facts, rows, grace=60):
         self.facts, self.rows, self.grace = facts, rows, grace
         self.detector, self.failure = FailureDetector(), None
 
@@ -29,11 +29,10 @@ class Oracle:
             self.failure = None
         if self.failure is None:
             return SAFE, None
-        waited = self.detector.t - self.failure.step
-        if not can_alarm or (waited < self.grace and self.failure.mode != "no_progress"):
+        since = self.detector.t - self.failure.onset
+        if not can_alarm or since < self.grace:
             return FAILING, None
         # Only now is it known when things went wrong. This step's row is not in yet.
-        since = self.detector.t - self.failure.onset
         for row in list(self.rows)[-since:] if since else []:
             row["score"] = FAILING
         return FAILING, self.failure.mode

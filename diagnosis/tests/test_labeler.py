@@ -66,8 +66,14 @@ def test_contact_flicker_is_not_a_lost_grasp():
 
 
 def test_releasing_outside_the_goal_is_a_wrong_placement_from_the_release():
-    [f] = play(carry() + [(40, False, None, 0.0, {"obj": "soup", "far": True})])
+    [f] = play(carry() + [(R.settle_steps + 5, False, None, 0.0, {"obj": "soup", "far": True})])
     assert (f.mode, f.onset, f.step) == ("wrong_placement", 36, 36 + R.settle_steps)
+
+
+def test_an_object_that_reaches_the_goal_late_is_not_misplaced():
+    falling = [(36, False, None, 0.0, {"obj": "soup", "far": True})]
+    landed = [(20, False, None, 0.0, {"obj": "soup", "placed": True, "far": True})]
+    assert play(carry() + falling + landed) == []
 
 
 def test_lifting_a_non_target_is_a_wrong_object_reported_once():
