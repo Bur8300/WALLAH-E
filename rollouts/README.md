@@ -42,7 +42,9 @@ Module paths are in `SOURCES` in `configs.py`.
   Tasks 5 and 8 have no sub-goal prompts and only rewind.
 - **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every`, the
   oracle's thresholds or any probe file changed. Changes to code or to M2 are not detected, only the commit is saved.
-- **Saved per episode:** `recoveries` (mode, primitive, score, start, end, and `prompt` if a sub-goal was asked for) and `vlm_calls`.
+- **Saved per episode:** `recoveries` (mode, primitive, score, start, end, and `prompt` if a sub-goal was asked for),
+  `vlm_calls`, `tau_low` and `tau_high`. For `full` also `m2_calls` (step, mode, time, ms); `pid` and `time`
+  find the raw answer and probability in the M2 server's `calls.jsonl`. Keep that file on Drive.
   `features` are NaN on steps where recovery drove the arm.
 
 Each episode is `open_loop/seed7/task03/init012.json` (result, timing, commit,
@@ -54,5 +56,8 @@ GPU) plus an `.npz` with one row per step:
 | `actions` | (T, 7) | As sent to the simulator |
 | `sim_states` | (T, n) | State before each action; use it to re-render keyframes and label failures |
 | `eef_pos`, `eef_quat`, `gripper_qpos` | (T, 3), (T, 4), (T, 2) | Robot state before each action |
+| `final_sim_state` | (n,) | State after the last action. Not in episodes recorded before 24.12 |
+| `score` | (T,) | Closed loop only: the monitor's score, NaN while recovery drove the arm |
+| `recovering`, `sub_prompt` | (T,) | Closed loop only: recovery chose the action; the policy had a sub-goal prompt |
 
 Tests (no GPU): `uv run --no-project --python 3.10 --with numpy --with pytest python -m pytest rollouts`

@@ -127,6 +127,8 @@ class RecoveringPolicy:
         self.t, self.alarm_from = 0, 0
         self.last_gripper = OPEN
         self.prompt, self.prompt_left = None, 0
+        # One entry per step. The score is NaN where the monitor was not asked.
+        self.log = {"score": [], "recovering": [], "sub_prompt": []}
 
     def sample_offset(self):
         """Without this, a greedy policy resumes into the same mistake."""
@@ -134,7 +136,12 @@ class RecoveringPolicy:
         return np.array([*xy, 0.0])
 
     def __call__(self, obs):
+        self.score, prompted = np.nan, self.prompt_left > 0
         action, features = self._act(obs)
+        recovering = bool(self.moves)
+        self.log["score"].append(float(self.score))
+        self.log["recovering"].append(recovering)
+        self.log["sub_prompt"].append(prompted and not recovering)
         self.last_gripper = float(action[6])
         self.t += 1
         return action, features
@@ -152,6 +159,7 @@ class RecoveringPolicy:
         action, self.features = self.policy(obs, prompt)
         can_alarm = len(self.events) < self.cfg.max_recoveries and self.t >= self.alarm_from
         score, mode = self.monitor(self.features, obs, can_alarm)
+        self.score = score
         alarm = can_alarm and mode is not None
         # On an alarm the policy's action is dropped, so its gripper command is too.
         self.rows.append(dict(pos=obs["robot0_eef_pos"].copy(), quat=obs["robot0_eef_quat"].copy(),

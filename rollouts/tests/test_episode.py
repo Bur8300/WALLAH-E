@@ -61,6 +61,11 @@ def test_logged_state_is_the_one_the_action_was_chosen_from():
     np.testing.assert_array_equal(arrays["eef_pos"][:, 0], arrays["sim_states"][:, 0])
 
 
+def test_the_state_after_the_last_action_is_saved():
+    arrays, _ = run(CounterEnv(success_at=5))
+    assert arrays["sim_states"][-1, 0] == 4 and arrays["final_sim_state"][0] == 5
+
+
 def test_environment_is_reseeded_before_every_reset():
     env = CounterEnv()
     run(env)

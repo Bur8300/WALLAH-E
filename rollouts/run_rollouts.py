@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from diagnosis.labeler import Rules
-from rollouts.configs import CONFIGS, episode_info, fingerprint, load_parts, make_policy, needs_probes
+from rollouts.configs import CONFIGS, episode_arrays, episode_info, fingerprint, load_parts, make_policy, needs_probes
 from rollouts.store import Store, parse_ranges, plan, require_drive_mounted, shard
 
 SUITE = "libero_10"
@@ -146,6 +146,7 @@ def main():
         set_seed_everywhere(ep.seed)
         arrays, meta = run_episode(env, init_states[ep.init], policy, ep.seed,
                                    SETTINGS["max_steps"], SETTINGS["wait_steps"])
+        arrays.update(episode_arrays(policy))
         meta.update(episode_info(policy))
         store.save(ep, arrays, {**meta, **run_info, "instruction": instruction})
         print(json.dumps({**ep._asdict(), **meta}), flush=True)

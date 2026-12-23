@@ -32,7 +32,9 @@ def run_episode(env, init_state, policy, seed, max_steps, wait_steps):
     steps = len(log["actions"])
     meta = dict(success=bool(done), steps=steps, wall_s=round(time.time() - start, 2),
                 policy_ms=round(1000 * policy_s / steps, 1))
-    return {k: np.stack(v) for k, v in log.items()}, meta
+    arrays = {k: np.stack(v) for k, v in log.items()}
+    arrays["final_sim_state"] = np.array(env.get_sim_state())  # after the last action
+    return arrays, meta
 
 
 def require_gpu_renderer(name):
