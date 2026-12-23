@@ -5,6 +5,8 @@ everything connects. Stand-in alarms and diagnoses are made up.
 """
 import hashlib
 import importlib
+import os
+import time
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import cycle
@@ -143,8 +145,18 @@ def make_policy(parts, vla, instruction, ep, every, env=None):
     score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)
     monitor = Cascade(score, get.get("diagnose", _no_vlm), instruction, tau_low, tau_high)
     if config == "full":
-        return RecoveringPolicy(vla, monitor, instruction, rng, rewind=get["make_rewind"](tau_low),
-                                sub_instruction=get["make_sub_instruction"](instruction), cfg=cfg)
+        policy = RecoveringPolicy(vla, monitor, instruction, rng, rewind=get["make_rewind"](tau_low),
+                                  sub_instruction=get["make_sub_instruction"](instruction), cfg=cfg)
+        policy.m2_calls = []
+
+        def diagnose(frames, instruction):
+            asked = time.time()
+            mode = get["diagnose"](frames, instruction)
+            policy.m2_calls.append(dict(step=policy.t, mode=mode, time=asked,
+                                        ms=round(1000 * (time.time() - asked), 1)))
+            return mode
+        monitor.diagnose = diagnose
+        return policy
     rewind = get["rewind_fixed"] if config == "m1_rewind" else get["make_rewind"](tau_low)
     return RecoveringPolicy(vla, monitor, instruction, rng, rewind=rewind, generic=True, cfg=cfg)
 
@@ -155,7 +167,19 @@ def episode_info(policy):
         return {}
     monitor = policy.monitor
     asks_vlm = isinstance(monitor, Cascade) and monitor.diagnose is not _no_vlm
-    return dict(recoveries=policy.events, vlm_calls=monitor.vlm_calls if asks_vlm else 0)
+    info = dict(recoveries=policy.events, vlm_calls=monitor.vlm_calls if asks_vlm else 0)
+    if asks_vlm:
+        info.update(m2_calls=policy.m2_calls, pid=os.getpid())  # pid and time find a call in the M2 server's log
+    if isinstance(monitor, Cascade):
+        info.update(tau_low=float(monitor.tau_low), tau_high=float(monitor.tau_high))
+    return info
+
+
+def episode_arrays(policy):
+    """What to save per step, next to the arrays from run_episode. Empty for the plain policy."""
+    if not isinstance(policy, RecoveringPolicy):
+        return {}
+    return {name: np.array(values) for name, values in policy.log.items()}
 
 
 def fingerprint(folder):

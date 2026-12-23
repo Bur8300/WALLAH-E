@@ -195,6 +195,16 @@ def test_without_stall_prompt_or_in_a_generic_baseline_a_stall_only_rewinds():
         assert "prompt" not in r.policy.events[0]
 
 
+def test_every_step_is_logged_with_who_drove_and_which_prompt():
+    r = stall(True)
+    [event] = r.policy.events
+    log = {k: np.array(v) for k, v in r.policy.log.items()}
+    assert {len(v) for v in log.values()} == {300}
+    assert list(np.flatnonzero(log["recovering"])) == list(range(30, event["end"]))
+    assert list(np.flatnonzero(np.isnan(log["score"]))) == list(range(31, event["end"]))
+    assert list(np.flatnonzero(log["sub_prompt"])) == [t for t, p in zip(r.vla_steps, r.prompts) if p == "sub goal"]
+
+
 def test_a_stall_without_a_sub_goal_keeps_the_task_prompt():
     r = stall(True, sub_instruction=lambda mode, obs: None)
     assert set(r.prompts) == {"full task"}

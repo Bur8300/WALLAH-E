@@ -94,6 +94,25 @@ def test_the_full_system_uses_the_diagnosed_mode():
     assert {e["mode"] for e in info["recoveries"]} <= set(configs.MODES)
 
 
+def test_the_full_system_logs_thresholds_and_the_step_of_every_m2_call():
+    policy, _, info = rollout("full")
+    arrays = configs.episode_arrays(policy)
+    assert (info["tau_low"], info["tau_high"]) == (80.0, 100.0)
+    assert len(info["m2_calls"]) == info["vlm_calls"] > 0
+    for call in info["m2_calls"]:
+        assert arrays["score"][call["step"]] >= info["tau_low"]
+    starts = {e["start"]: e["mode"] for e in info["recoveries"]}
+    assert starts.items() <= {c["step"]: c["mode"] for c in info["m2_calls"]}.items()
+    json.dumps(info)
+
+
+@pytest.mark.parametrize("name", ["periodic", "m1_rewind", "backtrack"])
+def test_baselines_log_every_step_but_no_m2_calls(name):
+    policy, _, info = rollout(name)
+    assert {len(v) for v in configs.episode_arrays(policy).values()} == {520}
+    assert "m2_calls" not in info and ("tau_low" in info) == (name != "periodic")
+
+
 def test_resume_offsets_are_paired_across_configurations_but_differ_between_episodes():
     a, b, c = rollout("backtrack")[0], rollout("full")[0], rollout("full", init=1)[0]
     assert a.rng.bit_generator.state == b.rng.bit_generator.state
