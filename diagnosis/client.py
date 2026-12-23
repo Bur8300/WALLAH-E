@@ -54,8 +54,13 @@ def diagnosis_prompt(n_frames, instruction):
 
 def query(frames, instruction):
     """Everything M2 says: mode (None if no failure or unreadable), p_failure, raw, choice, ms."""
-    r = ask(make_grid(frames), diagnosis_prompt(len(frames), instruction), [NO_FAILURE, *MODES],
-            kind="diagnose", instruction=instruction, n_frames=len(frames))
+    return query_grid(make_grid(frames), len(frames), instruction)
+
+
+def query_grid(grid, n_frames, instruction):
+    """query for frames that are already one image."""
+    r = ask(grid, diagnosis_prompt(n_frames, instruction), [NO_FAILURE, *MODES],
+            kind="diagnose", instruction=instruction, n_frames=n_frames)
     return {**r, "mode": r["choice"] if r["choice"] in MODES else None, "p_failure": r["p_not_first"]}
 
 

@@ -106,3 +106,35 @@ Slips never occurred, so that rule is only checked on staged episodes.
 - An arm that keeps moving, or a gripper that keeps opening and closing, can get no label (4 of 84 failures).
 - Successful episodes can contain failures that the policy corrected itself.
 - Mistakes with drawers, doors and knobs have no mode of their own.
+
+# M2 evaluation
+
+After labelling, extract what M2 would have seen (needs the GPU for rendering, not the M2 server):
+
+```bash
+/content/venv/bin/python -m diagnosis.keyframes --out /content/drive/MyDrive/wallah-e --tasks 7-9
+```
+
+- **Failures:** the first of each mode per episode, at `step`, with the frames 10, 20 and 30 steps before.
+  One that follows another failure within 30 steps is left out, as its images show both.
+- **No failure:** 4 windows per successful episode, spread over the time until 30 steps
+  before its first failure starts, since a mistake can show before a rule dates it.
+- **Check labels by eye:** `review_<rules>_tasks<...>/` has numbered sheets with 30 failures, taking turns
+  between the modes. Fill in `review.csv`. It is never overwritten; new rules get a new folder.
+
+Then, with the M2 server running, ask M2 about every window:
+
+```bash
+/content/venv/bin/python -m diagnosis.m2_eval --out /content/drive/MyDrive/wallah-e --tasks 7-9
+```
+
+This prints ROC-AUC, F1 and confusion matrices for the six modes and for the three recoveries, and saves
+them in `m2_eval/<config>_<version>/`. The version changes with the prompt and with `server.py` (model,
+parser, token limit). Restart the server after changing `server.py`; a new prompt needs no restart. Unreadable answers count as no failure, as they do in the cascade.
+
+- **Compare `roc_auc` with `roc_auc_from_step_alone`.** Failures come later in an episode than the other
+  windows, so the step number alone already separates them somewhat. M2 has to clearly beat it.
+- M2 is asked exactly when a rule can tell. In the cascade M1 picks the moment, so expect lower scores there.
+
+If the prompt was tuned on some tasks, report the others separately (`--tasks`), as unseen ones.
+Windows from the same episode are not independent, so bootstrap over episodes for confidence intervals.
