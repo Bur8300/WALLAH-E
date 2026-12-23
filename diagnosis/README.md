@@ -51,3 +51,21 @@ For offline evaluation use `diagnosis.client.query(frames, instruction)`, which 
 sub-goal) and 8 (two identical ones) keep the task prompt.
 
 Tests (no GPU): `uv run --no-project --python 3.10 --with numpy --with pytest python -m pytest diagnosis`
+
+## Prompt sensitivity
+
+Checks whether OpenVLA can follow a sub-goal prompt at all. It does not need the M2 server.
+
+```bash
+/content/venv/bin/python -m diagnosis.prompt_sensitivity --workers 4 --out /content/drive/MyDrive/wallah-e-prompts
+```
+
+Tasks 0, 1 and 7 with 10 initial states each: the full instruction, and three phrasings of both
+sub-goals. That is 210 episodes, at most about 2.6 hours at 7.4 steps/s. Rerun to resume.
+
+- **Reached** means the goal was true at least once. Sub-goal prompts get 300 steps and stop when their
+  goal is reached. The full instruction gets 520, because it may do the other object first.
+- **In brackets:** reached within 150 steps, which is what re-prompting gets. Compare this between
+  phrasings, not with the full instruction.
+- **`v0`** is the phrasing in `SUB_GOALS`. If another one wins, change it there before the freeze.
+- **First check:** `--tasks 7 --inits 0 --workers 1` with a separate `--out`.
