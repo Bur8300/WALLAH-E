@@ -6,6 +6,7 @@
 !/rollouts/
 !/recovery/
 !/diagnosis/
+!/monitor/
 !/ProjectProposal/
 /ProjectProposal/*
 !/ProjectProposal/proposal_v3.tex
