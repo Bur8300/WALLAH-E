@@ -12,7 +12,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from diagnosis.labeler import Rules
-from recovery.controller import RecoveryConfig
 from rollouts.configs import CONFIGS, episode_info, fingerprint, load_parts, make_policy, needs_probes
 from rollouts.store import Store, parse_ranges, plan, require_drive_mounted, shard
 
@@ -33,22 +32,27 @@ def parse_args(argv=None):
     p.add_argument("--every", type=int, default=100, help="steps between retries, for periodic")
     p.add_argument("--stand-ins", action="store_true",
                    help="fake any module that is missing; for testing only, saved to <config>_stand_in")
+    p.add_argument("--stall-prompt", action="store_true",
+                   help="full and oracle: after rewinding from a stall, continue with the sub-goal prompt; "
+                        "saved to <config>_stall_prompt")
     p.add_argument("--shard", default="0/1", help="set by rollouts.launch")
     args = p.parse_args(argv)
     if needs_probes(args.config) and not args.probes and not args.stand_ins:
         p.error(f"--config {args.config} needs --probes")
+    if args.stall_prompt and args.config not in ("full", "oracle"):
+        p.error("--stall-prompt is only for full and oracle")
     return args
 
 
 def run_name(args):
-    return args.config + ("_stand_in" if args.stand_ins else "")
+    return args.config + ("_stall_prompt" if args.stall_prompt else "") + ("_stand_in" if args.stand_ins else "")
 
 
 def run_settings(args, parts):
     """Everything that must stay the same across a configuration's episodes."""
     if args.config == "open_loop":
         return SETTINGS
-    extra = dict(recovery=asdict(RecoveryConfig()), stand_ins=parts.stand_ins)
+    extra = dict(recovery=asdict(parts.recovery), stand_ins=parts.stand_ins)
     if args.config == "periodic":
         extra["every"] = args.every
     if args.config == "oracle":
@@ -105,7 +109,7 @@ def main():
     args = parse_args()
     require_drive_mounted(args.out)
     store = Store(args.out)
-    parts = load_parts(args.config, args.probes, args.stand_ins)
+    parts = load_parts(args.config, args.probes, args.stand_ins, args.stall_prompt)
     store.check_settings(run_name(args), run_settings(args, parts))
     index, count = map(int, args.shard.split("/"))
     todo = store.pending(shard(planned(args), index, count))

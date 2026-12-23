@@ -120,6 +120,38 @@ def test_stand_in_runs_are_stored_apart_from_real_ones():
     assert planned(args)[0].config == "full_stand_in"
 
 
+def test_stall_prompt_runs_are_stored_apart_with_their_own_settings():
+    plain = parse_args([*BASE, "--config", "oracle"])
+    args = parse_args([*BASE, "--config", "oracle", "--stall-prompt"])
+    assert planned(args)[0].config == "oracle_stall_prompt"
+    on, off = (run_settings(a, configs.load_parts("oracle", stand_ins=True, stall_prompt=a.stall_prompt))
+               for a in (args, plain))
+    assert on["recovery"].pop("stall_prompt") and not off["recovery"].pop("stall_prompt")
+    assert on == off
+
+
+@pytest.mark.parametrize("name", ["open_loop", "periodic", "m1_rewind", "backtrack"])
+def test_baselines_refuse_stall_prompt(name):
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, "--config", name, "--probes", "p", "--stall-prompt"])
+
+
+def test_the_oracle_prompts_the_true_unfinished_goal_after_a_stall(monkeypatch):
+    still = Facts(np.zeros(3), False, {"soup": np.zeros(3)}, frozenset(), {"soup": True}, goals_done=1)
+    monkeypatch.setattr(configs, "read_facts", lambda env, gripper: still)
+    monkeypatch.setattr(configs, "goals_done", lambda env: [True, False])
+    seen = []
+    parts = configs.load_parts("oracle", stand_ins=True, stall_prompt=True)
+    task = "put both the alphabet soup and the tomato sauce in the basket"
+    policy = configs.make_policy(parts, lambda obs, instruction: seen.append(instruction) or vla(obs, instruction),
+                                 task, Episode("oracle", 7, 0, 0), every=100)
+    sim = Sim()
+    for _ in range(200):
+        sim.step(policy(sim.obs())[0])
+    assert policy.events[0]["prompt"] == "pick up the tomato sauce and put it in the basket"
+    assert policy.events[0]["prompt"] in seen
+
+
 def test_open_loop_settings_are_unchanged_so_started_runs_can_resume():
     args = parse_args(BASE)
     assert run_settings(args, configs.load_parts("open_loop")) == SETTINGS

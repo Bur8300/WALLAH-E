@@ -37,9 +37,12 @@ Module paths are in `SOURCES` in `configs.py`.
 - **M1:** configurations that use it need `--probes <folder>`.
 - **Testing before a module exists:** add `--stand-ins`. Missing modules are faked, with
   made-up alarms, and episodes go to `<config>_stand_in/`. Never report these.
+- **`--stall-prompt`** (`full` and `oracle` only): after rewinding from a stall, continue with the
+  sub-goal prompt for 150 steps. Saved to `<config>_stall_prompt/`, so both versions can be compared.
+  Tasks 5 and 8 have no sub-goal prompts and only rewind.
 - **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every`, the
   oracle's thresholds or any probe file changed. Changes to code or to M2 are not detected, only the commit is saved.
-- **Saved per episode:** `recoveries` (mode, primitive, score, start, end) and `vlm_calls`.
+- **Saved per episode:** `recoveries` (mode, primitive, score, start, end, and `prompt` if a sub-goal was asked for) and `vlm_calls`.
   `features` are NaN on steps where recovery drove the arm.
 
 Each episode is `open_loop/seed7/task03/init012.json` (result, timing, commit,
