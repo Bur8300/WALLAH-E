@@ -59,7 +59,7 @@ def test_open_loop_is_the_plain_policy():
     assert info == {}
 
 
-@pytest.mark.parametrize("name", [c for c in configs.CONFIGS if c not in ("open_loop", "oracle")])
+@pytest.mark.parametrize("name", [c for c in configs.CONFIGS if c not in ("open_loop", "oracle", "full")])
 def test_every_closed_loop_configuration_recovers_and_logs_it(name):
     _, _, info = rollout(name)
     assert len(info["recoveries"]) == 2
@@ -88,14 +88,14 @@ def test_the_oracle_alarms_on_the_true_failure(monkeypatch):
     json.dumps(info)
 
 
-def test_the_full_system_uses_the_diagnosed_mode():
-    _, _, info = rollout("full")
+def test_the_vlm_system_uses_the_diagnosed_mode():
+    _, _, info = rollout("full_vlm")
     assert info["vlm_calls"] > 0
     assert {e["mode"] for e in info["recoveries"]} <= set(configs.MODES)
 
 
-def test_the_full_system_logs_thresholds_and_the_step_of_every_m2_call():
-    policy, _, info = rollout("full")
+def test_the_vlm_system_logs_thresholds_and_the_step_of_every_m2_call():
+    policy, _, info = rollout("full_vlm")
     arrays = configs.episode_arrays(policy)
     assert (info["tau_low"], info["tau_high"]) == (80.0, 100.0)
     assert len(info["m2_calls"]) == info["vlm_calls"] > 0
@@ -114,7 +114,7 @@ def test_baselines_log_every_step_but_no_m2_calls(name):
 
 
 def test_resume_offsets_are_paired_across_configurations_but_differ_between_episodes():
-    a, b, c = rollout("backtrack")[0], rollout("full")[0], rollout("full", init=1)[0]
+    a, b, c = rollout("backtrack")[0], rollout("full_vlm")[0], rollout("full_vlm", init=1)[0]
     assert a.rng.bit_generator.state == b.rng.bit_generator.state
     assert b.rng.bit_generator.state != c.rng.bit_generator.state
 
@@ -122,8 +122,8 @@ def test_resume_offsets_are_paired_across_configurations_but_differ_between_epis
 def test_missing_modules_are_an_error_unless_stand_ins_are_requested(monkeypatch):
     monkeypatch.setitem(configs.SOURCES, "diagnose", ("not_written_yet.client", "diagnose"))
     with pytest.raises(RuntimeError, match="not_written_yet.client"):
-        configs.load_parts("full", probes="p", stand_ins=False)
-    assert "diagnose" in configs.load_parts("full", probes="p", stand_ins=True).stand_ins
+        configs.load_parts("full_vlm", probes="p", stand_ins=False)
+    assert "diagnose" in configs.load_parts("full_vlm", probes="p", stand_ins=True).stand_ins
 
 
 def test_a_broken_module_is_not_replaced_by_a_stand_in(tmp_path, monkeypatch):
@@ -131,12 +131,12 @@ def test_a_broken_module_is_not_replaced_by_a_stand_in(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(tmp_path)
     monkeypatch.setitem(configs.SOURCES, "diagnose", ("half_done", "diagnose"))
     with pytest.raises(ModuleNotFoundError, match="a_missing_dependency"):
-        configs.load_parts("full", probes=None, stand_ins=True)
+        configs.load_parts("full_vlm", probes=None, stand_ins=True)
 
 
 def test_stand_in_runs_are_stored_apart_from_real_ones():
-    args = parse_args([*BASE, "--config", "full", "--stand-ins"])
-    assert planned(args)[0].config == "full_stand_in"
+    args = parse_args([*BASE, "--config", "full_vlm", "--stand-ins"])
+    assert planned(args)[0].config == "full_vlm_stand_in"
 
 
 def test_stall_prompt_runs_are_stored_apart_with_their_own_settings():
@@ -196,7 +196,7 @@ def test_always_rewind_is_stored_apart_and_only_for_the_oracle():
     assert planned(args)[0].config == "oracle_always_rewind"
     plain = run_settings(parse_args([*BASE, "--config", "oracle"]), configs.load_parts("oracle"))
     assert run_settings(args, configs.load_parts("oracle", always_rewind=True)) == {**plain, "always_rewind": True}
-    for wrong in (["--config", "full", "--probes", "p"], ["--config", "oracle", "--stall-prompt"]):
+    for wrong in (["--config", "full_vlm", "--probes", "p"], ["--config", "oracle", "--stall-prompt"]):
         with pytest.raises(SystemExit):
             parse_args([*BASE, *wrong, "--always-rewind"])
 
@@ -221,3 +221,34 @@ def test_configurations_with_m1_need_a_probe_folder():
     with pytest.raises(SystemExit):
         parse_args([*BASE, "--config", "backtrack"])
     parse_args([*BASE, "--config", "periodic"])
+
+
+@pytest.mark.parametrize("gripper, expected", [(CLOSE, ("grasp_miss", "re_approach")), (OPEN, ("no_progress", "rewind"))])
+def test_the_full_system_diagnoses_from_the_sensors_and_picks_the_recovery(gripper, expected):
+    def policy(obs, instruction):
+        return np.array([0.2 if gripper == CLOSE else 0, 0, 0, 0, 0, 0, gripper]), np.ones((7, 4), np.float16)
+
+    parts = configs.load_parts("full", stand_ins=True)
+    wrapped, sim = configs.make_policy(parts, policy, "task", Episode("full", 7, 0, 0), 100), Sim()
+    for _ in range(200):
+        obs = sim.obs()
+        if sim.gripper == CLOSE:
+            obs["robot0_gripper_qpos"] = np.array([0.0005, -0.0005])  # nothing between the fingers
+        sim.step(wrapped(obs)[0])
+    info = configs.episode_info(wrapped)
+    assert (info["recoveries"][0]["mode"], info["recoveries"][0]["primitive"]) == expected
+    assert info["vlm_calls"] == 0 and "tau_low" not in info
+    json.dumps(info)
+
+
+def test_full_m1_also_rewinds_on_m1_alarms_and_logs_its_thresholds():
+    _, _, info = rollout("full_m1")
+    assert (info["recoveries"][0]["mode"], info["recoveries"][0]["primitive"]) == ("undiagnosed", "rewind")
+    assert (info["tau_low"], info["tau_high"]) == (80.0, 100.0)
+
+
+def test_full_needs_no_probes_and_freezes_the_sensor_rules():
+    args = parse_args([*BASE, "--config", "full"])
+    assert run_settings(args, configs.load_parts("full", stand_ins=True))["sensors"]["empty_width"] == 0.002
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, "--config", "full_m1"])

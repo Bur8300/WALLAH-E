@@ -12,7 +12,7 @@ uv pip install --python /content/venv_m2/bin/python torch==2.7.1 torchvision==0.
 uv pip install --python /content/venv_m2/bin/python transformers==4.57.6 accelerate pillow numpy
 ```
 
-Start it before the `full` configuration, and wait for `M2 ready`:
+Start it before the `full_vlm` configuration (or any `full` one with `--stall-prompt`), and wait for `M2 ready`:
 
 ```bash
 cd /content/WALLAH-E
@@ -24,7 +24,7 @@ Check it on real images, with made-up M1 alarms:
 
 ```bash
 /content/venv/bin/python -m rollouts.launch --workers 1 --tasks 7 --inits 0-1 --seeds 7 \
-  --config full --stand-ins --out /content/drive/MyDrive/wallah-e-check
+  --config full_vlm --stand-ins --out /content/drive/MyDrive/wallah-e-check
 ```
 
 Look at `grids/` (upright, wrist below), at `raw` in `calls.jsonl` (labels only, no extra text), and at
@@ -32,7 +32,7 @@ whether `choice` varies. Then repeat with `--workers 4 --inits 2-5` and watch `n
 
 - **One server for all workers.** It answers one request at a time, on port 8765 (`M2_URL` overrides the address).
 - **If the server is down, slow or failing, the worker crashes** instead of reading that as "no failure". Restart the server and rerun to resume.
-- **`--stand-ins` no longer fakes M2**, since the module exists. `--config full --stand-ins` needs the server too.
+- **`--stand-ins` no longer fakes M2**, since the module exists. `--config full_vlm --stand-ins` needs the server too.
 - **Frozen once closed-loop runs start:** the model, both prompts and `SUB_GOALS`. Runs do not detect changes here.
 
 **Log:** `calls.jsonl` in the log folder, one row per call. The first 20 grids of each start are saved in `grids/`.
