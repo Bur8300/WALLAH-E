@@ -157,6 +157,7 @@ def main():
 
 
 def extract(args, todo):
+    os.environ["MPLBACKEND"] = "Agg"  # Colab exports an inline backend the venv does not have
     os.environ.setdefault("MUJOCO_GL", "egl")
     os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
     sys.path[:0] = [os.environ.get("OPENVLA_DIR", "/content/openvla"), os.environ.get("LIBERO_DIR", "/content/LIBERO")]
