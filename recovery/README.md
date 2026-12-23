@@ -19,7 +19,7 @@ to rewind on every alarm. All methods must use the same `RecoveryConfig`.
 | Function | Owner | Contract |
 |---|---|---|
 | `score(features)` | Burak | `(7, 4096)` array to a float, higher means failing. Holds state, so one per episode |
-| `rewind(rows, obs, offset, cfg, mode)` | Burak | Returns a list of `Move`. `rows` has up to 60 `{pos, quat, gripper, score}` dicts, oldest first |
+| `rewind(rows, obs, offset, cfg, mode)` | Burak | Returns a list of `Move`. `rows` has up to 100 `{pos, quat, gripper, score}` dicts, oldest first |
 | `diagnose(frames, instruction)` | Berkay | Returns `None` or one of `grasp_miss`, `in_grasp_slip`, `object_drop`, `no_progress`, `wrong_object`, `wrong_placement`. Images are upside down, as LIBERO returns them |
 | `sub_instruction(mode, obs)` | Berkay | Returns a prompt, or `None` to keep the task prompt |
 

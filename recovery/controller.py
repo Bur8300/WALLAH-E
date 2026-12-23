@@ -24,7 +24,7 @@ PRIMITIVE = {
 class RecoveryConfig:
     max_recoveries: int = 2
     cooldown: int = 12          # policy steps before the next alarm is allowed
-    buffer_steps: int = 60
+    buffer_steps: int = 100     # reaches back past a 60-step stall
     pre_grasp_height: float = 0.08  # above the grasp, so the fingers clear the object
     open_steps: int = 8
     move_steps: int = 40        # give up on a target after this many steps

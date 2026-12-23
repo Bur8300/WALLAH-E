@@ -34,15 +34,15 @@ class Failure:
 
 @dataclass(frozen=True)
 class Rules:
-    near: float = 0.08         # a closing gripper this close was going for the object
+    near: float = 0.10         # a closing gripper this close was going for the object
     close_steps: int = 12      # time for the fingers to close
     hold_steps: int = 3        # contact this long is a grasp
     lost_steps: int = 5        # no contact this long is a lost grasp
     away: float = 0.03         # and the object this far from where it sat in the gripper
     lifted: float = 0.02       # higher than this is off its support
     carried: float = 0.06      # higher than this, losing it is a drop and not a slip
-    settle_steps: int = 15     # time for a released object to come to rest
-    still_steps: int = 40      # below the 60-step pose buffer, so a rewind can leave the spot
+    settle_steps: int = 40     # time for a released object to come to rest, up to 36 in real rollouts
+    still_steps: int = 60      # well below RecoveryConfig.buffer_steps, so a rewind can leave the spot
     still_eef: float = 0.01
     still_object: float = 0.005
 
