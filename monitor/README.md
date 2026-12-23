@@ -1,6 +1,7 @@
 # Monitor (M1)
 
-An LSTM over OpenVLA's hidden states, trained like SAFE's, scores every policy step.
+A small MLP over OpenVLA's hidden states, reduced to 64 principal components, scores every policy step,
+and the scores are averaged over about 10 steps. Labels and class balance follow SAFE.
 `Periodic` is the blind baseline.
 
 There are two probes. Probe a saw initial states 0-24, probe b 25-49, and `load_probe`
@@ -13,8 +14,6 @@ python -m monitor.train --safe /content/safe_data/2025_01_09 --probes <folder>
 # Offline results, and the scores for the M1/M2 comparison
 python -m monitor.evaluate --out /content/drive/MyDrive/wallah-e --probes <folder>
 ```
-
-`--fixed 3e-4 1e-2` skips the search for learning rate and penalty, which takes hours on a T4.
 
 `--rollouts` needs all ten tasks to be comparable, and the probe is then tested on the
 same episodes' other half. Say in the report which source was used.

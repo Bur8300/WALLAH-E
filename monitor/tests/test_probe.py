@@ -23,7 +23,7 @@ def features(steps, seed=0):
 def probes(tmp_path):
     for i, name in enumerate(HALVES):
         torch.manual_seed(i)
-        torch.save(train.Probe(DIM, 4).state_dict(), tmp_path / f"probe_{name}.pt")
+        torch.save(train.Probe(DIM, 4, 4).state_dict(), tmp_path / f"probe_{name}.pt")
     (tmp_path / "thresholds.json").write_text(json.dumps(
         {"a": dict(tau_low=0.1, tau_high=0.2), "b": dict(tau_low=0.3, tau_high=0.4)}))
     return tmp_path
@@ -58,10 +58,20 @@ def test_learns_failures_that_are_not_just_long_episodes():
         x[10:, 0] += 3 * failed
         return Episode(0, i, not failed, x)
     episodes = [episode(i) for i in range(80)]
-    model = train.fit(episodes[:50], 1e-2, 1e-4, 30, "cpu", hidden=8)
+    model = train.fit(episodes[:50], "cpu", components=DIM)
     scores = train.score_all(model, episodes[50:])
     assert train.auc(scores, episodes[50:]) > 0.95
     assert train.auc(scores, episodes[50:], first=10) < 0.8
+
+
+def test_the_projection_standardizes_its_components():
+    x = np.random.default_rng(0).normal(5, [[1, 2, 3, 4, 5, 6, 7, 8]], (400, DIM)).astype(np.float16)
+    model = train.Probe(DIM, 3)
+    with torch.no_grad():
+        train.fit_projection(model, [Episode(0, 0, True, x)], "cpu")
+        z = model.project(torch.from_numpy(x[::4]).float())
+    np.testing.assert_allclose(z.mean(0), 0, atol=1e-3)
+    np.testing.assert_allclose(z.std(0), 1, atol=1e-2)
 
 
 def test_loads_our_episodes_without_the_steps_recovery_drove(tmp_path):

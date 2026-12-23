@@ -1,4 +1,4 @@
-"""M1: a small LSTM over OpenVLA's hidden states, as in SAFE (NeurIPS 2025).
+"""M1: a small probe over OpenVLA's hidden states, after SAFE (NeurIPS 2025).
 
     score, tau_low, tau_high = load_probe(folder, init)
     score(features)  # every policy step
