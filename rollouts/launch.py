@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from rollouts.run_rollouts import parse_args, planned
+from rollouts.run_rollouts import parse_args, planned, run_name
 from rollouts.store import Store, require_drive_mounted
 
 
@@ -59,7 +59,7 @@ def main():
     failed = run_all(worker_commands(worker_args, own.workers), own.log_dir,
                      stagger=20, poll=60, on_poll=progress)
     progress()
-    rows = store.results(args.config)
+    rows = store.results(run_name(args))
     for task in args.tasks:
         wins = [r["success"] for r in rows if r["task"] == task]
         print(f"task {task}: {sum(wins)}/{len(wins)} succeeded")

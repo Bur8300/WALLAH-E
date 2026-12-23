@@ -7,10 +7,12 @@ import json
 import os
 import subprocess
 import sys
-from functools import partial
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
+from recovery.controller import RecoveryConfig
+from rollouts.configs import CONFIGS, episode_info, fingerprint, load_parts, make_policy, needs_probes
 from rollouts.store import Store, parse_ranges, plan, require_drive_mounted, shard
 
 SUITE = "libero_10"
@@ -25,14 +27,36 @@ def parse_args(argv=None):
     p.add_argument("--inits", type=parse_ranges, default="0-49", help="initial states (0-49)")
     p.add_argument("--seeds", type=parse_ranges, default="7,8")
     p.add_argument("--out", required=True, help="e.g. /content/drive/MyDrive/wallah-e")
-    # Only the plain policy exists so far; monitors and recovery add names here.
-    p.add_argument("--config", choices=["open_loop"], default="open_loop")
+    p.add_argument("--config", choices=list(CONFIGS), default="open_loop")
+    p.add_argument("--probes", help="folder with the M1 probes and thresholds")
+    p.add_argument("--every", type=int, default=100, help="steps between retries, for periodic")
+    p.add_argument("--stand-ins", action="store_true",
+                   help="fake any module that is missing; for testing only, saved to <config>_stand_in")
     p.add_argument("--shard", default="0/1", help="set by rollouts.launch")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if needs_probes(args.config) and not args.probes and not args.stand_ins:
+        p.error(f"--config {args.config} needs --probes")
+    return args
+
+
+def run_name(args):
+    return args.config + ("_stand_in" if args.stand_ins else "")
+
+
+def run_settings(args, parts):
+    """Everything that must stay the same across a configuration's episodes."""
+    if args.config == "open_loop":
+        return SETTINGS
+    extra = dict(recovery=asdict(RecoveryConfig()), stand_ins=parts.stand_ins)
+    if args.config == "periodic":
+        extra["every"] = args.every
+    if needs_probes(args.config) and args.probes:
+        extra["probes"] = fingerprint(args.probes)
+    return {**SETTINGS, **extra}
 
 
 def planned(args):
-    return plan(args.config, args.seeds, args.tasks, args.inits)
+    return plan(run_name(args), args.seeds, args.tasks, args.inits)
 
 
 def git_commit():
@@ -78,7 +102,8 @@ def main():
     args = parse_args()
     require_drive_mounted(args.out)
     store = Store(args.out)
-    store.check_settings(args.config, SETTINGS)
+    parts = load_parts(args.config, args.probes, args.stand_ins)
+    store.check_settings(run_name(args), run_settings(args, parts))
     index, count = map(int, args.shard.split("/"))
     todo = store.pending(shard(planned(args), index, count))
     print(f"shard {args.shard}: {len(todo)} episodes to run", flush=True)
@@ -105,14 +130,16 @@ def main():
             if env is not None:
                 env.close()
             env, instruction = get_libero_env(suite.get_task(ep.task), "openvla", resolution=256)
-            env_task, policy = ep.task, partial(openvla, instruction=instruction)
+            env_task = ep.task
             env.sim._render_context_offscreen.gl_ctx.make_current()
             run_info["renderer"] = GL.glGetString(GL.GL_RENDERER).decode()
             require_gpu_renderer(run_info["renderer"])
             init_states = suite.get_task_init_states(ep.task)
+        policy = make_policy(parts, openvla, instruction, ep, args.every)
         set_seed_everywhere(ep.seed)
         arrays, meta = run_episode(env, init_states[ep.init], policy, ep.seed,
                                    SETTINGS["max_steps"], SETTINGS["wait_steps"])
+        meta.update(episode_info(policy))
         store.save(ep, arrays, {**meta, **run_info, "instruction": instruction})
         print(json.dumps({**ep._asdict(), **meta}), flush=True)
     env.close()

@@ -51,3 +51,27 @@ def test_no_vlm_calls_while_recovery_is_not_allowed():
     c = Cascade(lambda f: f, lambda frames, i: calls.append(1), "task", 0.3, 0.7)
     assert c(0.9, OBS, can_alarm=False) == (0.9, None)
     assert calls == []
+
+
+def test_reset_clears_the_score_history_and_the_old_frames():
+    class Score:
+        total = 0
+
+        def __call__(self, features):
+            self.total += features
+            return self.total
+
+        def reset(self):
+            self.total = 0
+
+    seen = []
+    c = Cascade(Score(), lambda frames, i: seen.append(len(frames)), "task", 1, 2)
+    for _ in range(40):
+        c(0.02, OBS)
+    c.reset()
+    assert c(5, OBS) == (5, "undiagnosed")
+    assert seen == [1]  # frames from before the recovery would show the old failure
+
+
+def test_reset_works_with_a_score_that_keeps_no_history():
+    Cascade(lambda f: f, None, "task", 0.3, 0.7).reset()

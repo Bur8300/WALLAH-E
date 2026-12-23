@@ -182,3 +182,19 @@ def test_generic_recovery_rewinds_whatever_the_mode():
 def test_generic_recovery_without_a_rewind_is_refused():
     with pytest.raises(ValueError, match="rewind"):
         Rollout(lambda t: None, generic=True)
+
+
+def test_the_monitor_is_reset_once_when_each_recovery_ends():
+    class Monitor:
+        resets = []
+
+        def __call__(self, feats, obs, can_alarm):
+            return 0.0, "grasp_miss" if r.t == 30 else None
+
+        def reset(self):
+            self.resets.append(r.t)
+
+    r = Rollout(lambda t: None)
+    r.policy.monitor = Monitor()
+    r.run(100)
+    assert Monitor.resets == [r.policy.events[0]["end"]]

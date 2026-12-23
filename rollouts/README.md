@@ -1,7 +1,6 @@
 # Rollouts
 
-Runs OpenVLA on LIBERO-Long and saves every episode as it finishes. Only the
-plain policy (`open_loop`) exists so far.
+Runs OpenVLA on LIBERO-Long and saves every episode as it finishes.
 
 On Colab: mount Drive, clone this repo to `/content/WALLAH-E`, run
 `pilot_experiments/setup_openvla.sh`, then:
@@ -21,6 +20,26 @@ cd /content/WALLAH-E
 - **Rendering:** must be on the GPU. The worker refuses CPU rendering, because it
   changes the policy's actions. Do not mix in episodes recorded without this check.
 - **First check:** `--workers 1 --tasks 0 --inits 0-1 --seeds 7`, with a separate `--out`.
+
+**Configurations** (`--config`, default `open_loop`)
+
+| Name | Trigger | Recovery | Needs |
+|---|---|---|---|
+| `open_loop` | none | none | |
+| `periodic` | every `--every` steps (default 100) | fixed-length rewind | `Periodic`, `rewind_fixed` |
+| `m1_rewind` | M1 | fixed-length rewind | `load_probe`, `rewind_fixed` |
+| `backtrack` | M1 | rewind to the last safe step | `load_probe`, `make_rewind` |
+| `full` | M1 -> M2 | by failure mode | `load_probe`, `make_rewind`, `diagnose`, `make_sub_instruction` |
+
+The oracle is not built yet. Module paths are in `SOURCES` in `configs.py`.
+
+- **M1:** configurations that use it need `--probes <folder>`.
+- **Testing before a module exists:** add `--stand-ins`. Missing modules are faked, with
+  made-up alarms, and episodes go to `<config>_stand_in/`. Never report these.
+- **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every` or any probe
+  file changed. Changes to code or to M2 are not detected, only the commit is saved.
+- **Saved per episode:** `recoveries` (mode, primitive, score, start, end) and `vlm_calls`.
+  `features` are NaN on steps where recovery drove the arm.
 
 Each episode is `open_loop/seed7/task03/init012.json` (result, timing, commit,
 GPU) plus an `.npz` with one row per step:
