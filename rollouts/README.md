@@ -40,6 +40,9 @@ Module paths are in `SOURCES` in `configs.py`.
 - **`--stall-prompt`** (`full` and `oracle` only): after rewinding from a stall, continue with the
   sub-goal prompt for 150 steps. Saved to `<config>_stall_prompt/`, so both versions can be compared.
   Tasks 5 and 8 have no sub-goal prompts and only rewind.
+- **`--always-rewind`** (`oracle` only): the same detection, timing and limits, but every recovery is a rewind that
+  is not told the failure mode. Saved to `oracle_always_rewind/`. Against `oracle`, this shows what choosing
+  the recovery by failure mode adds, without the mistakes of M1 and M2.
 - **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every`, the
   oracle's thresholds or any probe file changed. Changes to code or to M2 are not detected, only the commit is saved.
 - **Saved per episode:** `recoveries` (mode, primitive, score, start, end, and `prompt` if a sub-goal was asked for),

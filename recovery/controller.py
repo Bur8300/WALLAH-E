@@ -186,7 +186,8 @@ class RecoveringPolicy:
         elif self.rewind is None:
             raise NotImplementedError(f"{mode} needs a rewind, and none was given")
         else:
-            moves = self.rewind(rows, obs, offset, self.cfg, mode)
+            # The generic baseline must not profit from knowing the mode, e.g. that an object was dropped.
+            moves = self.rewind(rows, obs, offset, self.cfg, "undiagnosed" if self.generic else mode)
         self.moves, self.move_step = deque(moves), 0
         event = dict(mode=mode, primitive=primitive, score=float(score), start=self.t, end=None)
         if primitive == "re_prompt" or (self.cfg.stall_prompt and mode == "no_progress" and not self.generic):

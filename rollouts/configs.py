@@ -98,11 +98,13 @@ class Parts:
     get: dict = field(default_factory=dict)
     stand_ins: list = field(default_factory=list)  # names that are not the real thing
     recovery: RecoveryConfig = RecoveryConfig()
+    always_rewind: bool = False
 
 
-def load_parts(config, probes=None, stand_ins=False, stall_prompt=False):
+def load_parts(config, probes=None, stand_ins=False, stall_prompt=False, always_rewind=False):
     """Import what a configuration needs, once per worker."""
-    parts, missing = Parts(config, probes, recovery=RecoveryConfig(stall_prompt=stall_prompt)), []
+    parts, missing = Parts(config, probes, recovery=RecoveryConfig(stall_prompt=stall_prompt),
+                           always_rewind=always_rewind), []
     for name in CONFIGS[config]:
         module, attr = SOURCES[name]
         try:
@@ -139,7 +141,8 @@ def make_policy(parts, vla, instruction, ep, every, env=None):
                                 rewind=get["rewind_fixed"], generic=True, cfg=cfg)
     if config == "oracle":
         policy = RecoveringPolicy(vla, None, instruction, rng, rewind=get["make_rewind"](TAU_LOW),
-                                  sub_instruction=true_sub_instruction(instruction, lambda: goals_done(env)), cfg=cfg)
+                                  sub_instruction=true_sub_instruction(instruction, lambda: goals_done(env)),
+                                  generic=parts.always_rewind, cfg=cfg)
         policy.monitor = Oracle(lambda: read_facts(env, policy.last_gripper), policy.rows)
         return policy
     score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)

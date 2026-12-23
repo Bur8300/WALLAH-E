@@ -171,6 +171,36 @@ def test_the_oracle_prompts_the_true_unfinished_goal_after_a_stall(monkeypatch):
     assert policy.events[0]["prompt"] in seen
 
 
+def test_always_rewind_changes_only_the_recovery_of_the_oracle(monkeypatch):
+    def facts(env, gripper):  # closes beside the soup and never holds it
+        return Facts(rng.normal(size=3) * 0.02, gripper > 0, {"soup": np.zeros(3)},
+                     frozenset(), {"soup": False})
+
+    monkeypatch.setattr(configs, "read_facts", facts)
+    events = []
+    for always in (False, True):
+        rng = np.random.default_rng(0)
+        parts = configs.load_parts("oracle", always_rewind=always)
+        policy = configs.make_policy(parts, vla, "put both moka pots on the stove", Episode("oracle", 7, 0, 0), 100)
+        sim = Sim()
+        for _ in range(200):
+            sim.step(policy(sim.obs())[0])
+        events.append(policy.events[0])
+    plain, always = events
+    assert (plain["primitive"], always["primitive"]) == ("re_approach", "rewind")
+    assert (plain["mode"], plain["start"]) == (always["mode"], always["start"])
+
+
+def test_always_rewind_is_stored_apart_and_only_for_the_oracle():
+    args = parse_args([*BASE, "--config", "oracle", "--always-rewind"])
+    assert planned(args)[0].config == "oracle_always_rewind"
+    plain = run_settings(parse_args([*BASE, "--config", "oracle"]), configs.load_parts("oracle"))
+    assert run_settings(args, configs.load_parts("oracle", always_rewind=True)) == {**plain, "always_rewind": True}
+    for wrong in (["--config", "full", "--probes", "p"], ["--config", "oracle", "--stall-prompt"]):
+        with pytest.raises(SystemExit):
+            parse_args([*BASE, *wrong, "--always-rewind"])
+
+
 def test_open_loop_settings_are_unchanged_so_started_runs_can_resume():
     args = parse_args(BASE)
     assert run_settings(args, configs.load_parts("open_loop")) == SETTINGS
