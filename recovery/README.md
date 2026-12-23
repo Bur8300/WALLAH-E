@@ -27,5 +27,7 @@ to rewind on every alarm. All methods must use the same `RecoveryConfig`.
 
 - `features` are NaN on steps where recovery drove the arm. Drop them before training or scoring M1.
 - The pose buffer is cleared after each recovery, and `monitor.reset()` is called, so M1 (`score.reset()`) starts fresh.
+- A rewind goes to a pose at least 5 cm from where the arm is, so that it leaves a stall. `make_rewind` takes the latest one
+  where M1 scored 5 steps in a row below `tau_low`, `rewind_fixed` the one 30 moving steps back. Both fall back to the oldest pose.
 - An uncertain score queries the VLM at most once every 10 steps. If the score is high and the VLM sees no failure, the mode is `undiagnosed`, which rewinds.
 - Re-approach goes to the last pose at least 8 cm above the grasp, not 8-12 steps before it as in the proposal. In logged rollouts the arm is only 2-6 cm up 10 steps before closing, with the fingers still around the object.
