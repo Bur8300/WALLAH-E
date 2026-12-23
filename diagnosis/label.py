@@ -46,6 +46,7 @@ def main():
     p.add_argument("--tasks", type=parse_ranges, default="0-9")
     args = p.parse_args()
 
+    os.environ["MPLBACKEND"] = "Agg"  # Colab exports an inline backend the venv does not have
     sys.path.insert(0, os.environ.get("LIBERO_DIR", "/content/LIBERO"))
     from libero.libero import get_libero_path
     from libero.libero.benchmark.libero_suite_task_map import libero_task_map

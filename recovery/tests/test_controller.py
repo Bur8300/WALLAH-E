@@ -173,6 +173,34 @@ def test_rewind_modes_and_undiagnosed_alarms_use_the_plugged_in_rewind(mode):
     assert r.policy.events[0]["primitive"] == "rewind"
 
 
+def stall(stall_prompt, **kw):
+    """One stall at step 30, rewound to the start."""
+    return Rollout(lambda t: "no_progress" if t == 30 else None, cfg=RecoveryConfig(stall_prompt=stall_prompt),
+                   rewind=lambda rows, obs, offset, cfg, mode: [Move(rows[0]["pos"], rows[0]["quat"], OPEN)],
+                   **{"sub_instruction": lambda mode, obs: "sub goal", **kw}).run(300)
+
+
+def test_with_stall_prompt_the_policy_resumes_with_the_sub_goal_after_the_rewind():
+    r = stall(True)
+    [event] = r.policy.events
+    assert (event["primitive"], event["prompt"]) == ("rewind", "sub goal")
+    used = [t for t, p in zip(r.vla_steps, r.prompts) if p == "sub goal"]
+    assert used == list(range(event["end"], event["end"] + CFG.prompt_steps))
+    assert r.prompts[-1] == "full task"
+
+
+def test_without_stall_prompt_or_in_a_generic_baseline_a_stall_only_rewinds():
+    for r in (stall(False), stall(True, generic=True)):
+        assert set(r.prompts) == {"full task"}
+        assert "prompt" not in r.policy.events[0]
+
+
+def test_a_stall_without_a_sub_goal_keeps_the_task_prompt():
+    r = stall(True, sub_instruction=lambda mode, obs: None)
+    assert set(r.prompts) == {"full task"}
+    assert r.policy.events[0]["prompt"] is None
+
+
 def test_generic_recovery_rewinds_whatever_the_mode():
     r = Rollout(lambda t: "grasp_miss" if t == 30 else None, generic=True,
                 rewind=lambda rows, obs, offset, cfg, mode: [Move(None, None, OPEN, 3)]).run(60)
