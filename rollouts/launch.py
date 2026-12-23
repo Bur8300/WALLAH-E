@@ -1,6 +1,6 @@
 """Run rollouts with several workers on one GPU. Safe to rerun: it resumes.
 
-    /content/venv/bin/python -m rollouts.launch --workers 5 \
+    /content/venv/bin/python -m rollouts.launch --workers 4 \
         --tasks 0-3 --out /content/drive/MyDrive/wallah-e
 """
 import argparse
@@ -45,7 +45,7 @@ def run_all(commands, log_dir, stagger, poll, on_poll=lambda: None):
 
 def main():
     p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--workers", type=int, default=5)
+    p.add_argument("--workers", type=int, default=4)
     p.add_argument("--log-dir", default="/content/rollout_logs")
     own, worker_args = p.parse_known_args()
     args = parse_args(worker_args)

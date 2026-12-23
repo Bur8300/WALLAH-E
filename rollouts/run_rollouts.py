@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -41,7 +42,7 @@ def git_commit():
 
 
 def load_openvla():
-    """Returns make_policy(instruction) -> policy(obs) -> (action, features)."""
+    """Returns policy(obs, instruction) -> (action, features)."""
     import numpy as np
     from experiments.robot.libero.libero_utils import get_libero_image, quat2axisangle
     from experiments.robot.openvla_utils import get_processor
@@ -60,19 +61,17 @@ def load_openvla():
     model.language_model.model.norm.register_forward_hook(
         lambda _m, _i, out: tokens.append(out[0, -1].float().cpu().numpy().astype(np.float16)))
 
-    def make_policy(instruction):
-        def policy(obs):
-            state = np.concatenate((obs["robot0_eef_pos"], quat2axisangle(obs["robot0_eef_quat"].copy()),
-                                    obs["robot0_gripper_qpos"]))
-            tokens.clear()
-            action = get_action(cfg, model, {"full_image": get_libero_image(obs, resize), "state": state},
-                                instruction, processor=processor)
-            if len(tokens) != ACTION_TOKENS:
-                raise RuntimeError(f"expected {ACTION_TOKENS} forward passes, got {len(tokens)}")
-            action = invert_gripper_action(normalize_gripper_action(action, binarize=True))
-            return action, np.stack(tokens)
-        return policy
-    return make_policy
+    def policy(obs, instruction):
+        state = np.concatenate((obs["robot0_eef_pos"], quat2axisangle(obs["robot0_eef_quat"].copy()),
+                                obs["robot0_gripper_qpos"]))
+        tokens.clear()
+        action = get_action(cfg, model, {"full_image": get_libero_image(obs, resize), "state": state},
+                            instruction, processor=processor)
+        if len(tokens) != ACTION_TOKENS:
+            raise RuntimeError(f"expected {ACTION_TOKENS} forward passes, got {len(tokens)}")
+        action = invert_gripper_action(normalize_gripper_action(action, binarize=True))
+        return action, np.stack(tokens)
+    return policy
 
 
 def main():
@@ -97,7 +96,7 @@ def main():
     from OpenGL import GL
     from rollouts.episode import require_gpu_renderer, run_episode
 
-    make_policy = load_openvla()
+    openvla = load_openvla()
     suite = benchmark.get_benchmark_dict()[SUITE]()
     run_info = dict(commit=git_commit(), gpu=torch.cuda.get_device_name(0))
     env, env_task = None, None
@@ -106,7 +105,7 @@ def main():
             if env is not None:
                 env.close()
             env, instruction = get_libero_env(suite.get_task(ep.task), "openvla", resolution=256)
-            env_task, policy = ep.task, make_policy(instruction)
+            env_task, policy = ep.task, partial(openvla, instruction=instruction)
             env.sim._render_context_offscreen.gl_ctx.make_current()
             run_info["renderer"] = GL.glGetString(GL.GL_RENDERER).decode()
             require_gpu_renderer(run_info["renderer"])

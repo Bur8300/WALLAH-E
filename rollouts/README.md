@@ -8,14 +8,16 @@ On Colab: mount Drive, clone this repo to `/content/WALLAH-E`, run
 
 ```
 cd /content/WALLAH-E
-/content/venv/bin/python -m rollouts.launch --workers 5 --tasks 0-3 --out /content/drive/MyDrive/wallah-e
+/content/venv/bin/python -m rollouts.launch --workers 4 --tasks 0-3 --out /content/drive/MyDrive/wallah-e
 ```
 
 - **Defaults:** initial states 0-49, seeds 7 and 8, so 100 episodes per task.
 - **Splitting:** each person takes different tasks (0-3, 4-6, 7-9). To merge,
   copy the `open_loop/` folders together.
 - **Resuming:** rerun the same command. Finished episodes are skipped.
-- **Workers:** 5 on a 96 GB GPU, 1 on a 24 GB GPU.
+- **GPU:** use an 80 GB A100 (Colab: A100 with High-RAM) with 4 workers, about 7.4 steps/s.
+  A 40 GB A100 fits 2 workers, about 4.8 steps/s. All paired runs must use the same GPU type.
+- **Drive space:** up to 30 MB per episode.
 - **Rendering:** must be on the GPU. The worker refuses CPU rendering, because it
   changes the policy's actions. Do not mix in episodes recorded without this check.
 - **First check:** `--workers 1 --tasks 0 --inits 0-1 --seeds 7`, with a separate `--out`.
