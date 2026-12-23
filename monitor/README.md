@@ -14,6 +14,8 @@ python -m monitor.train --safe /content/safe_data/2025_01_09 --probes <folder>
 python -m monitor.evaluate --out /content/drive/MyDrive/wallah-e --probes <folder>
 ```
 
+`--fixed 3e-4 1e-2` skips the search for learning rate and penalty, which takes hours on a T4.
+
 `--rollouts` needs all ten tasks to be comparable, and the probe is then tested on the
 same episodes' other half. Say in the report which source was used.
 

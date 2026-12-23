@@ -108,6 +108,8 @@ def main():
     source.add_argument("--rollouts", help="folder that holds our open_loop/")
     p.add_argument("--probes", type=Path, required=True, help="where to write the probes and thresholds")
     p.add_argument("--epochs", type=int, default=300)
+    p.add_argument("--fixed", type=float, nargs=2, metavar=("LR", "PENALTY"),
+                   help="use these and skip the cross-validation, which takes 18 of every 19 fits")
     args = p.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -121,7 +123,7 @@ def main():
     for name, other in (("a", "b"), ("b", "a")):
         fitting, calibration = split(name)
         print(f"probe {name}")
-        lr, penalty = cross_validate(having(episodes, fitting), fitting, args.epochs, device)
+        lr, penalty = args.fixed or cross_validate(having(episodes, fitting), fitting, args.epochs, device)
         model = fit(having(episodes, fitting), lr, penalty, args.epochs, device)
         torch.save({k: v.cpu() for k, v in model.state_dict().items()}, args.probes / f"probe_{name}.pt")
         held = having(episodes, calibration)
