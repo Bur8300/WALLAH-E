@@ -9,7 +9,7 @@ returns the one that did not see the episode's initial state. Within each half, 
 
 ```bash
 # Train and calibrate (GPU). Use --rollouts <out> to train on our open-loop episodes instead.
-python -m monitor.train --safe /content/single-foward/libero_10 --probes <folder>
+python -m monitor.train --safe /content/safe_data/2025_01_09 --probes <folder>
 # Offline results, and the scores for the M1/M2 comparison
 python -m monitor.evaluate --out /content/drive/MyDrive/wallah-e --probes <folder>
 ```

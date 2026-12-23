@@ -1,6 +1,6 @@
 """Train and calibrate the two M1 probes.
 
-    python -m monitor.train --safe /content/single-foward/libero_10 --probes <folder>
+    python -m monitor.train --safe /content/safe_data/2025_01_09 --probes <folder>
     python -m monitor.train --rollouts /content/drive/MyDrive/wallah-e --probes <folder>
 
 Loss and optimizer follow SAFE's LSTM: every step gets its episode's outcome as
@@ -104,7 +104,7 @@ def thresholds(scores, episodes):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = p.add_mutually_exclusive_group(required=True)
-    source.add_argument("--safe", help="SAFE's single-foward/libero_10 folder")
+    source.add_argument("--safe", help="SAFE's LIBERO-10 folder, 2025_01_09 in its archive")
     source.add_argument("--rollouts", help="folder that holds our open_loop/")
     p.add_argument("--probes", type=Path, required=True, help="where to write the probes and thresholds")
     p.add_argument("--epochs", type=int, default=300)
@@ -112,6 +112,8 @@ def main():
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     episodes = load_safe(args.safe) if args.safe else load_ours(args.rollouts)
+    if len({(e.task, e.init) for e in episodes}) != len(episodes) or not episodes:
+        p.error("found no episodes, or several for the same task and initial state")
     print(f"{len(episodes)} episodes, {sum(not e.success for e in episodes)} failed, "
           f"tasks {sorted({e.task for e in episodes})}")
     args.probes.mkdir(parents=True, exist_ok=True)

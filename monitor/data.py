@@ -34,7 +34,7 @@ def load_ours(out, config="open_loop", seed=7, tasks=range(10)):
 
 
 def load_safe(folder):
-    """SAFE's single-foward/libero_10 folder. Episode i starts from initial state i.
+    """SAFE's LIBERO-10 folder, 2025_01_09 in its archive. Episode i starts from initial state i.
 
     Unpickles the files, which can run code: only use the archive linked in SAFE's README.
     """
