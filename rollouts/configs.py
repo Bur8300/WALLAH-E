@@ -13,8 +13,8 @@ from typing import Any
 
 import numpy as np
 
-from diagnosis.labeler import read_facts
-from diagnosis.oracle import TAU_LOW, Oracle
+from diagnosis.labeler import goals_done, read_facts
+from diagnosis.oracle import TAU_LOW, Oracle, true_sub_instruction
 from recovery.cascade import Cascade
 from recovery.controller import OPEN, PRIMITIVE, Move, RecoveringPolicy
 
@@ -28,7 +28,7 @@ CONFIGS = {
     "m1_rewind": ("load_probe", "rewind_fixed"),
     "backtrack": ("load_probe", "make_rewind"),
     "full": ("load_probe", "make_rewind", "diagnose", "make_sub_instruction"),
-    "oracle": ("make_rewind", "make_sub_instruction"),
+    "oracle": ("make_rewind",),
 }
 SOURCES = {
     "load_probe": ("monitor.probe", "load_probe"),
@@ -136,7 +136,7 @@ def make_policy(parts, vla, instruction, ep, every, env=None):
                                 rewind=get["rewind_fixed"], generic=True)
     if config == "oracle":
         policy = RecoveringPolicy(vla, None, instruction, rng, rewind=get["make_rewind"](TAU_LOW),
-                                  sub_instruction=get["make_sub_instruction"](instruction))
+                                  sub_instruction=true_sub_instruction(instruction, lambda: goals_done(env)))
         policy.monitor = Oracle(lambda: read_facts(env, policy.last_gripper), policy.rows)
         return policy
     score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)

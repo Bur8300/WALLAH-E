@@ -1,5 +1,6 @@
 """Monitor that knows the true failure and its mode, in place of M1 and M2."""
 from diagnosis.labeler import FailureDetector
+from diagnosis.reprompt import SUB_GOALS
 
 SAFE, FAILING = 0.0, 1.0
 TAU_LOW = 0.5  # for a rewind that looks for steps scored as safe
@@ -38,9 +39,28 @@ class Oracle:
         return FAILING, self.failure.mode
 
     def _fixed(self, f):
+        # By what the detector holds: single steps with or without contact mean little.
         mode, obj = self.failure.mode, self.failure.obj
         if mode == "no_progress":
             return False
         if mode == "wrong_object":
-            return obj not in f.grasped
-        return obj in f.grasped or f.placed[obj]
+            return self.detector.held != obj
+        return self.detector.held == obj or f.placed[obj]
+
+
+# Where SUB_GOALS lists the goals in another order than LIBERO's BDDL file.
+BDDL_INDEX = {"put the black bowl in the bottom drawer of the cabinet and close it": (1, 0)}
+
+
+def true_sub_instruction(instruction, goals_done):
+    """Like reprompt.make_sub_instruction, but the simulator says what is unfinished, not M2.
+
+    goals_done() -> one bool per goal, in the BDDL file's order.
+    """
+    goals = SUB_GOALS[instruction]
+    index = BDDL_INDEX.get(instruction, range(len(goals)))
+
+    def sub_instruction(mode, obs):
+        done = goals_done()
+        return next((prompt for i, (_, prompt) in zip(index, goals) if not done[i]), None)
+    return sub_instruction

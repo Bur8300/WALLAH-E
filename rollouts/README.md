@@ -30,7 +30,7 @@ cd /content/WALLAH-E
 | `m1_rewind` | M1 | fixed-length rewind | `load_probe`, `rewind_fixed` |
 | `backtrack` | M1 | rewind to the last safe step | `load_probe`, `make_rewind` |
 | `full` | M1 -> M2 | by failure mode | `load_probe`, `make_rewind`, `diagnose`, `make_sub_instruction` |
-| `oracle` | true simulator state | by failure mode | `make_rewind`, `make_sub_instruction` |
+| `oracle` | true simulator state | by failure mode | `make_rewind` |
 
 Module paths are in `SOURCES` in `configs.py`.
 

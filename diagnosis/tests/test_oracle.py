@@ -1,9 +1,10 @@
 from collections import deque
 
 import numpy as np
+import pytest
 
 from diagnosis.labeler import Facts, Rules
-from diagnosis.oracle import FAILING, SAFE, Oracle
+from diagnosis.oracle import FAILING, SAFE, Oracle, true_sub_instruction
 
 R = Rules()
 
@@ -56,3 +57,35 @@ def test_no_progress_leaves_steps_to_rewind_to():
 def test_an_alarm_waits_until_recovery_is_allowed():
     out, _ = run(lambda t: (t >= 20, None, moving(t)), 100, can_alarm=lambda t: t >= 70)
     assert len(out) - 1 == 70 and out[-1][1] == "grasp_miss"
+
+
+def test_a_contact_flicker_does_not_cancel_a_wrong_object():
+    def facts():
+        z = 0.01 * max(0, now["t"] - 10)
+        held = now["t"] >= 5 and now["t"] != 16  # one step without contact during the grace period
+        at = np.array([0.0, 0, z])
+        return Facts(at, now["t"] >= 3, {"milk": at, "soup": np.ones(3)},
+                     frozenset(["milk"] if held else []), {"soup": False})
+
+    now, out = {}, []
+    oracle = Oracle(facts, deque())
+    for now["t"] in range(40):
+        out.append(oracle(None, None)[1])
+    assert "wrong_object" in out
+
+
+BOWL = "put the black bowl in the bottom drawer of the cabinet and close it"
+SOUP = "put both the alphabet soup and the tomato sauce in the basket"
+
+
+@pytest.mark.parametrize("instruction, done, prompt", [
+    (SOUP, [False, False], "pick up the alphabet soup and put it in the basket"),
+    (SOUP, [True, False], "pick up the tomato sauce and put it in the basket"),
+    (SOUP, [True, True], None),
+    # LIBERO lists the drawer first here, but the bowl has to go in before it closes.
+    (BOWL, [False, False], "put the black bowl in the bottom drawer of the cabinet"),
+    (BOWL, [False, True], "close the bottom drawer of the cabinet"),
+    ("put both moka pots on the stove", [False, False, True], None),
+])
+def test_the_sub_goal_comes_from_the_true_goal_state(instruction, done, prompt):
+    assert true_sub_instruction(instruction, lambda: done)("wrong_placement", None) == prompt

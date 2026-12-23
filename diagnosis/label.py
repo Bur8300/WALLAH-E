@@ -20,13 +20,20 @@ from diagnosis.labeler import FailureDetector, Rules, read_facts
 from rollouts.store import parse_ranges
 
 
-def label(env, states, actions):
+MAX_ERROR = 0.005  # metres between the logged and the rebuilt arm
+
+
+def label(env, states, actions, eef_pos):
     """All failures in one episode, in order. The first is usually the cause."""
     detector, failures = FailureDetector(), []
     for t, state in enumerate(states):
         env.set_state(state)
         env.sim.forward()
-        failure = detector.update(read_facts(env, actions[t - 1][6] if t else -1))
+        facts = read_facts(env, actions[t - 1][6] if t else -1)
+        error = np.abs(facts.eef - eef_pos[t]).max()
+        if error > MAX_ERROR:
+            raise RuntimeError(f"step {t}: the rebuilt arm is {100 * error:.1f} cm off, so labels would be wrong")
+        failure = detector.update(facts)
         if failure:
             failures.append(asdict(failure))
     return failures
@@ -63,7 +70,7 @@ def main():
                     env.reset()
                     env_seed = meta["seed"]
                 with np.load(path.with_suffix(".npz")) as data:
-                    failures = label(env, data["sim_states"], data["actions"])
+                    failures = label(env, data["sim_states"], data["actions"], data["eef_pos"])
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(json.dumps(dict(success=meta["success"], steps=meta["steps"],
                                                   rules=rules, failures=failures), indent=1))

@@ -38,6 +38,7 @@ class Rules:
     close_steps: int = 12      # time for the fingers to close
     hold_steps: int = 3        # contact this long is a grasp
     lost_steps: int = 5        # no contact this long is a lost grasp
+    away: float = 0.03         # and the object this far from where it sat in the gripper
     lifted: float = 0.02       # higher than this is off its support
     carried: float = 0.06      # higher than this, losing it is a drop and not a slip
     settle_steps: int = 15     # time for a released object to come to rest
@@ -59,7 +60,7 @@ class FailureDetector:
         self.closed_at = None   # an attempt that has not grasped anything yet
         self.aimed_at = None
         self.contact, self.no_contact = {}, 0
-        self.held, self.rest_z, self.top_z = None, {}, 0.0
+        self.held, self.rest_z, self.top_z, self.grip = None, {}, 0.0, None
         self.released = None    # (object, step)
 
     def update(self, f):
@@ -93,18 +94,21 @@ class FailureDetector:
             return None
         if name in f.grasped:
             self.no_contact, self.top_z = 0, max(self.top_z, z)
+            self.grip = f.objects[name] - f.eef  # where it sits in the gripper
             if name not in f.placed and not self.reported and z - self.rest_z.get(name, z) > r.lifted:
                 self.reported = True
                 return Failure("wrong_object", self.t, self.t, name)
             return None
         self.no_contact += 1
-        if self.no_contact < r.lost_steps:
+        # The pads can lose contact for a while with the object still in the gripper.
+        if (self.no_contact < r.lost_steps
+                or np.linalg.norm(f.objects[name] - f.eef - self.grip) < r.away):
             return None
         self.held = None
         if name not in f.placed or f.placed[name]:
             return None
         mode = "object_drop" if height > r.carried else "in_grasp_slip"
-        return Failure(mode, self.t - r.lost_steps + 1, self.t, name)
+        return Failure(mode, self.t - self.no_contact + 1, self.t, name)
 
     def _release(self, f):
         if self.released is None or self.t - self.released[1] < self.rules.settle_steps:
@@ -142,11 +146,15 @@ class FailureDetector:
         return Failure("no_progress", self.t - r.still_steps, self.t)
 
 
+def goals_done(env):
+    """Whether each of the task's goals holds now, in the BDDL file's order."""
+    return [bool(env.env._eval_predicate(g)) for g in env.env.parsed_problem["goal_state"]]
+
+
 def read_facts(env, gripper_command):
     """Facts from a LIBERO environment, for the state it is in now."""
     e = env.env
-    goals = e.parsed_problem["goal_state"]
-    done = [bool(e._eval_predicate(g)) for g in goals]
+    goals, done = e.parsed_problem["goal_state"], goals_done(env)
     placed = {}
     for goal, ok in zip(goals, done):
         if goal[1] in e.objects_dict:

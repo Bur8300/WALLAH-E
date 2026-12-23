@@ -92,3 +92,25 @@ def test_numpy_gripper_flags_work_like_python_ones():
     # Logged actions are numpy arrays, so comparisons on them give numpy bools.
     no, yes = np.bool_(False), np.bool_(True)
     assert modes(play([(10, no, None, 0.0, {}), (30, yes, None, 0.0, {})])) == ["grasp_miss"]
+
+
+def test_a_contact_gap_is_not_a_drop_while_the_object_follows_the_gripper():
+    d, found = FailureDetector(), []
+    for t in range(80):
+        z = 0.01 * max(0, min(t, 60) - 10)
+        held = 5 <= t and not 30 <= t < 45  # 15 steps without contact on both pads, still rising
+        f = d.update(Facts(np.array([0.0, 0, z]), t >= 3, {"soup": np.array([0.0, 0, z])},
+                           frozenset(["soup"] if held else []), {"soup": False}))
+        found += [f] if f else []
+    assert found == []
+
+
+def test_a_drop_is_dated_from_the_last_contact_even_if_the_object_falls_later():
+    d, found = FailureDetector(), []
+    for t in range(60):
+        z = 0.01 * max(0, t - 10)
+        soup = z if t < 40 else 0.0
+        f = d.update(Facts(np.array([0.0, 0, z]), t >= 3, {"soup": np.array([0.0, 0, soup])},
+                           frozenset(["soup"] if 5 <= t < 30 else []), {"soup": False}))
+        found += [f] if f else []
+    assert [(f.mode, f.onset, f.step) for f in found] == [("object_drop", 30, 40)]

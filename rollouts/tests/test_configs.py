@@ -12,6 +12,13 @@ from rollouts.store import Episode
 BASE = ["--tasks", "0", "--inits", "0", "--seeds", "7", "--out", "x"]
 
 
+@pytest.fixture(autouse=True)
+def no_m2_server(monkeypatch):
+    """Stand in for M2 here: the real one needs its server running."""
+    for name in ("diagnose", "make_sub_instruction"):
+        monkeypatch.setitem(configs.SOURCES, name, ("needs_a_server", name))
+
+
 class Sim:
     """An arm that follows its commands, enough to finish recovery moves."""
 
@@ -34,9 +41,9 @@ def vla(obs, instruction):
     return np.array([0.2, 0, 0, 0, 0, 0, CLOSE]), np.ones((7, 4), np.float16)
 
 
-def rollout(name, init=0, steps=520):
+def rollout(name, init=0, steps=520, instruction="task"):
     parts = configs.load_parts(name, probes=None, stand_ins=True)
-    policy = configs.make_policy(parts, vla, "task", Episode(name, 7, 0, init), every=100)
+    policy = configs.make_policy(parts, vla, instruction, Episode(name, 7, 0, init), every=100)
     sim = Sim()
     actions = []
     for _ in range(steps):
@@ -75,7 +82,7 @@ def test_the_oracle_alarms_on_the_true_failure(monkeypatch):
                      frozenset(), {"soup": False})
 
     monkeypatch.setattr(configs, "read_facts", facts)
-    _, _, info = rollout("oracle")
+    _, _, info = rollout("oracle", instruction="put both moka pots on the stove")
     assert [e["mode"] for e in info["recoveries"]] == ["grasp_miss"] * 2
     assert info["vlm_calls"] == 0
     json.dumps(info)
