@@ -36,6 +36,7 @@ whether `choice` varies. Then repeat with `--workers 4 --inits 2-5` and watch `n
 - **Frozen once closed-loop runs start:** the model, both prompts and `SUB_GOALS`. Runs do not detect changes here.
 
 **Log:** `calls.jsonl` in the log folder, one row per call. The first 20 grids of each start are saved in `grids/`.
+If a write fails, M2 still answers and the row goes to the server output instead (`LOG FAILED` in `/content/m2.log`).
 
 | Field | Meaning |
 |---|---|
@@ -69,3 +70,32 @@ sub-goals. That is 210 episodes, at most about 2.6 hours at 7.4 steps/s. Rerun t
   phrasings, not with the full instruction.
 - **`v0`** is the phrasing in `SUB_GOALS`. If another one wins, change it there before the freeze.
 - **First check:** `--tasks 7 --inits 0 --workers 1` with a separate `--out`.
+
+# Failure rules and oracle
+
+`labeler.py` finds the six failure modes from the true simulator state, using only past
+steps. The same rules label logged episodes (training and test labels for M2) and drive
+the oracle. They read privileged state, so M1 and M2 must never use them.
+
+Label finished episodes (no GPU, about 5 ms per step, resumes when rerun):
+
+```
+/content/venv/bin/python -m diagnosis.label --out /content/drive/MyDrive/wallah-e --tasks 0-3
+```
+
+This writes `labels/open_loop/seed7/task03/init012.json` with every failure in order: `mode`,
+`onset` (when it went wrong), `step` (when the rule could tell) and `obj`. Labels are redone
+if the rules change. The tool stops if the rebuilt arm is more than 5 mm from the logged one.
+
+`oracle.py` waits 10 steps before alarming, in case the policy fixes its own mistake.
+For re-prompting it takes the unfinished sub-goal from the simulator, so it does not need the M2 server.
+
+**Checked so far, on task 0 only:** two successful episodes, plus staged grasp misses, a drop,
+a slip, a wrong placement, a wrong object and a frozen arm.
+
+**Known limits**
+- The thresholds in `Rules` are first guesses, to be tuned on real failed episodes.
+- A grasp more than 8 cm from the target is not counted as a miss.
+- An arm that keeps moving back and forth gets no label. Count these before changing the rule.
+- Successful episodes can contain failures that the policy corrected itself.
+- Mistakes with drawers, doors and knobs have no mode of their own.

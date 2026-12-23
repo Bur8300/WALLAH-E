@@ -13,19 +13,22 @@ from typing import Any
 
 import numpy as np
 
+from diagnosis.labeler import goals_done, read_facts
+from diagnosis.oracle import TAU_LOW, Oracle, true_sub_instruction
 from recovery.cascade import Cascade
 from recovery.controller import OPEN, PRIMITIVE, Move, RecoveringPolicy
 
 MODES = ("grasp_miss", "in_grasp_slip", "object_drop", "no_progress", "wrong_object", "wrong_placement")
 assert set(MODES) < set(PRIMITIVE)
 
-# What each configuration needs, by the names in SOURCES. The oracle is not built yet.
+# What each configuration needs, by the names in SOURCES.
 CONFIGS = {
     "open_loop": (),
     "periodic": ("Periodic", "rewind_fixed"),
     "m1_rewind": ("load_probe", "rewind_fixed"),
     "backtrack": ("load_probe", "make_rewind"),
     "full": ("load_probe", "make_rewind", "diagnose", "make_sub_instruction"),
+    "oracle": ("make_rewind",),
 }
 SOURCES = {
     "load_probe": ("monitor.probe", "load_probe"),
@@ -121,7 +124,7 @@ def _no_vlm(frames, instruction):
     return None
 
 
-def make_policy(parts, vla, instruction, ep, every):
+def make_policy(parts, vla, instruction, ep, every, env=None):
     """A fresh policy(obs) -> (action, features) for one episode."""
     get, config = parts.get, parts.config
     if config == "open_loop":
@@ -131,6 +134,11 @@ def make_policy(parts, vla, instruction, ep, every):
     if config == "periodic":
         return RecoveringPolicy(vla, get["Periodic"](every), instruction, rng,
                                 rewind=get["rewind_fixed"], generic=True)
+    if config == "oracle":
+        policy = RecoveringPolicy(vla, None, instruction, rng, rewind=get["make_rewind"](TAU_LOW),
+                                  sub_instruction=true_sub_instruction(instruction, lambda: goals_done(env)))
+        policy.monitor = Oracle(lambda: read_facts(env, policy.last_gripper), policy.rows)
+        return policy
     score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)
     monitor = Cascade(score, get.get("diagnose", _no_vlm), instruction, tau_low, tau_high)
     if config == "full":

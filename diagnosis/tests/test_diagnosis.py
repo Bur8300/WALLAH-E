@@ -122,6 +122,28 @@ def test_a_failing_model_is_an_error(m2):
         client.diagnose([frame()], TASK)
 
 
+@pytest.mark.parametrize("broken", ["grid", "calls.jsonl"])
+def test_a_failed_log_write_still_answers_and_prints_the_row(m2, capfd, broken):
+    def disk_full(image, path):
+        raise OSError("No space left on device")
+    if broken == "grid":
+        m2.server.save_grid = disk_full
+    else:
+        m2.log_file.mkdir()  # so it cannot be opened for writing
+    m2.raw = "grasp_miss"
+    assert [client.diagnose([frame()], TASK) for _ in range(2)] == ["grasp_miss"] * 2
+    assert m2.server.calls == 2
+    out = capfd.readouterr().out
+    assert out.count("LOG FAILED") == 2 and '"p_not_first": 0.25' in out
+
+
+def test_the_server_refuses_to_log_to_an_unmounted_drive(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["server", "--log-dir", "/content/drive/MyDrive/x"])
+    monkeypatch.setattr(server, "make_server", lambda *a: pytest.fail("created folders before the check"))
+    with pytest.raises(RuntimeError, match="not mounted"):
+        server.main()
+
+
 @pytest.mark.parametrize("task", SUB_GOALS)
 def test_every_task_gives_the_prompt_of_the_chosen_sub_goal(m2, task):
     sub_instruction = make_sub_instruction(task)
