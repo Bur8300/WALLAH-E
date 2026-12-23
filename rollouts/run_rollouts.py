@@ -35,17 +35,22 @@ def parse_args(argv=None):
     p.add_argument("--stall-prompt", action="store_true",
                    help="full and oracle: after rewinding from a stall, continue with the sub-goal prompt; "
                         "saved to <config>_stall_prompt")
+    p.add_argument("--always-rewind", action="store_true",
+                   help="oracle only: rewind whatever the failure mode; saved to oracle_always_rewind")
     p.add_argument("--shard", default="0/1", help="set by rollouts.launch")
     args = p.parse_args(argv)
     if needs_probes(args.config) and not args.probes and not args.stand_ins:
         p.error(f"--config {args.config} needs --probes")
     if args.stall_prompt and args.config not in ("full", "oracle"):
         p.error("--stall-prompt is only for full and oracle")
+    if args.always_rewind and (args.config != "oracle" or args.stall_prompt):
+        p.error("--always-rewind is only for oracle, without --stall-prompt")
     return args
 
 
 def run_name(args):
-    return args.config + ("_stall_prompt" if args.stall_prompt else "") + ("_stand_in" if args.stand_ins else "")
+    return args.config + ("_stall_prompt" if args.stall_prompt else "") + (
+        "_always_rewind" if args.always_rewind else "") + ("_stand_in" if args.stand_ins else "")
 
 
 def run_settings(args, parts):
@@ -57,6 +62,8 @@ def run_settings(args, parts):
         extra["every"] = args.every
     if args.config == "oracle":
         extra["rules"] = asdict(Rules())
+    if args.always_rewind:
+        extra["always_rewind"] = True
     if needs_probes(args.config) and args.probes:
         extra["probes"] = fingerprint(args.probes)
     return {**SETTINGS, **extra}
@@ -109,7 +116,7 @@ def main():
     args = parse_args()
     require_drive_mounted(args.out)
     store = Store(args.out)
-    parts = load_parts(args.config, args.probes, args.stand_ins, args.stall_prompt)
+    parts = load_parts(args.config, args.probes, args.stand_ins, args.stall_prompt, args.always_rewind)
     store.check_settings(run_name(args), run_settings(args, parts))
     index, count = map(int, args.shard.split("/"))
     todo = store.pending(shard(planned(args), index, count))

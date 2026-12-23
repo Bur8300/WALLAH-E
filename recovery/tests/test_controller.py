@@ -217,6 +217,17 @@ def test_generic_recovery_rewinds_whatever_the_mode():
     assert r.policy.events[0]["primitive"] == "rewind"
 
 
+def test_generic_recovery_does_not_tell_the_rewind_the_mode():
+    modes = []
+
+    def rewind(rows, obs, offset, cfg, mode):
+        modes.append(mode)
+        return [Move(None, None, OPEN, 3)]
+
+    r = Rollout(lambda t: "object_drop" if t == 30 else None, generic=True, rewind=rewind).run(60)
+    assert modes == ["undiagnosed"] and r.policy.events[0]["mode"] == "object_drop"
+
+
 def test_generic_recovery_without_a_rewind_is_refused():
     with pytest.raises(ValueError, match="rewind"):
         Rollout(lambda t: None, generic=True)
