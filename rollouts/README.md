@@ -30,14 +30,15 @@ cd /content/WALLAH-E
 | `m1_rewind` | M1 | fixed-length rewind | `load_probe`, `rewind_fixed` |
 | `backtrack` | M1 | rewind to the last safe step | `load_probe`, `make_rewind` |
 | `full` | M1 -> M2 | by failure mode | `load_probe`, `make_rewind`, `diagnose`, `make_sub_instruction` |
+| `oracle` | true simulator state | by failure mode | `make_rewind` |
 
-The oracle is not built yet. Module paths are in `SOURCES` in `configs.py`.
+Module paths are in `SOURCES` in `configs.py`.
 
 - **M1:** configurations that use it need `--probes <folder>`.
 - **Testing before a module exists:** add `--stand-ins`. Missing modules are faked, with
   made-up alarms, and episodes go to `<config>_stand_in/`. Never report these.
-- **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every` or any probe
-  file changed. Changes to code or to M2 are not detected, only the commit is saved.
+- **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every`, the
+  oracle's thresholds or any probe file changed. Changes to code or to M2 are not detected, only the commit is saved.
 - **Saved per episode:** `recoveries` (mode, primitive, score, start, end) and `vlm_calls`.
   `features` are NaN on steps where recovery drove the arm.
 

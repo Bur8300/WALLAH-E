@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
+from diagnosis.labeler import Rules
 from recovery.controller import RecoveryConfig
 from rollouts.configs import CONFIGS, episode_info, fingerprint, load_parts, make_policy, needs_probes
 from rollouts.store import Store, parse_ranges, plan, require_drive_mounted, shard
@@ -50,6 +51,8 @@ def run_settings(args, parts):
     extra = dict(recovery=asdict(RecoveryConfig()), stand_ins=parts.stand_ins)
     if args.config == "periodic":
         extra["every"] = args.every
+    if args.config == "oracle":
+        extra["rules"] = asdict(Rules())
     if needs_probes(args.config) and args.probes:
         extra["probes"] = fingerprint(args.probes)
     return {**SETTINGS, **extra}
@@ -135,7 +138,7 @@ def main():
             run_info["renderer"] = GL.glGetString(GL.GL_RENDERER).decode()
             require_gpu_renderer(run_info["renderer"])
             init_states = suite.get_task_init_states(ep.task)
-        policy = make_policy(parts, openvla, instruction, ep, args.every)
+        policy = make_policy(parts, openvla, instruction, ep, args.every, env)
         set_seed_everywhere(ep.seed)
         arrays, meta = run_episode(env, init_states[ep.init], policy, ep.seed,
                                    SETTINGS["max_steps"], SETTINGS["wait_steps"])
