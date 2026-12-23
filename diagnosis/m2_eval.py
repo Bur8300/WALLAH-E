@@ -8,13 +8,14 @@ prompt and version of the server gets its own folder, so they can be compared.
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
 from diagnosis import server
 from diagnosis.client import MODES, NO_FAILURE, diagnosis_prompt, query_grid
-from diagnosis.keyframes import load_windows
+from diagnosis.keyframes import label_rules, load_windows, outdated
 from recovery.controller import PRIMITIVE
 from rollouts.store import _write_atomic, parse_ranges, require_drive_mounted
 
@@ -45,7 +46,7 @@ def f1(table):
 
 
 def summarize(rows):
-    """rows: dicts with mode, choice, p_failure and ms."""
+    """rows: dicts with mode, step, choice, p_failure and ms."""
     truth = [r["mode"] or NO_FAILURE for r in rows]
     answer = [r["choice"] or NO_FAILURE for r in rows]  # unreadable acts as no failure in the cascade
     six = confusion(truth, answer, CLASSES)
@@ -57,7 +58,9 @@ def summarize(rows):
     ms = [r["ms"] for r in rows]
     return dict(
         windows=len(rows), failures=sum(failed), unreadable=sum(r["choice"] is None for r in rows),
-        roc_auc=roc_auc(failed, [r["p_failure"] for r in rows]), failure_f1=float(f1(binary)[1]),
+        roc_auc=roc_auc(failed, [r["p_failure"] for r in rows]),
+        # Failures tend to come later than the other windows. M2 has to beat this to mean anything.
+        roc_auc_from_step_alone=roc_auc(failed, [r["step"] for r in rows]), failure_f1=float(f1(binary)[1]),
         # Of the real failures, how many would get the right label, and the right recovery.
         mode_accuracy=float(np.diag(six)[1:].sum() / n_failed),
         recovery_accuracy=float(np.diag(three)[1:].sum() / n_failed),
@@ -115,9 +118,10 @@ def main():
     p.add_argument("--tasks", type=parse_ranges, default="0-9")
     args = p.parse_args()
     require_drive_mounted(args.out)
+    label_rules(args.out, args.config, args.tasks)
+    if missing := outdated(args.out, args.config, args.tasks):
+        sys.exit(f"{len(missing)} episodes have new labels; run diagnosis.keyframes first.")
     windows = load_windows(args.out, args.config, args.tasks)
-    if not windows:
-        p.exit(1, "No windows found; run diagnosis.keyframes first.\n")
     folder = args.out / "m2_eval" / f"{args.config}_{version()}"
     answers = answer_all(windows, folder / "answers.json", load_png)
     summary = summarize([{**w, **answers[w["id"]]} for w in windows])

@@ -33,10 +33,40 @@ def test_a_failure_whose_images_also_show_the_one_before_is_left_out():
 
 def test_negatives_come_from_successes_before_anything_went_wrong():
     assert kf.pick_windows(label(success=True)) == [(25, None), (75, None), (125, None), (175, None)]
-    windows = kf.pick_windows(label(("grasp_miss", 80, 92), success=True))
-    assert windows == [(92, "grasp_miss"), (10, None), (30, None), (50, None), (70, None)]
+    windows = kf.pick_windows(label(("grasp_miss", 110, 122), success=True))
+    assert windows == [(122, "grasp_miss"), (10, None), (30, None), (50, None), (70, None)]
     assert kf.pick_windows(label(("no_progress", 0, 40), success=True)) == [(40, "no_progress")]
     assert kf.pick_windows(label()) == []
+
+
+def test_negatives_keep_away_from_a_mistake_that_may_already_show():
+    for onset in range(120):
+        steps = [t for t, mode in kf.pick_windows(label(("wrong_object", onset, onset), success=True)) if not mode]
+        assert all(t < onset - kf.SPAN for t in steps)
+
+
+def test_windows_are_redone_when_the_labels_or_the_way_of_picking_change(tmp_path, monkeypatch):
+    def save(folder, **content):
+        path = tmp_path / folder / "open_loop" / "seed7" / "task07" / "init000.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content))
+
+    def stale():
+        return len(kf.outdated(tmp_path, "open_loop", [7]))
+
+    ep = label(("grasp_miss", 110, 122), success=True)
+    save("labels", rules=dict(code="a"), **ep)
+    assert stale() == 1
+    save("keyframes", rules=dict(code="a"), windows=[dict(step=s, mode=m) for s, m in kf.pick_windows(ep)])
+    assert stale() == 0
+    monkeypatch.setattr(kf, "NEGATIVES", 6)
+    assert stale() == 1
+    monkeypatch.undo()
+    save("labels", rules=dict(code="b"), **ep)
+    assert stale() == 1
+    monkeypatch.setattr("sys.argv", ["m2_eval", "--out", str(tmp_path), "--tasks", "7"])
+    with pytest.raises(SystemExit, match="run diagnosis.keyframes"):
+        m2_eval.main()
 
 
 def test_a_rebuild_that_does_not_match_the_log_is_an_error():
@@ -67,7 +97,7 @@ def test_roc_auc():
 
 def test_the_summary_separates_the_right_label_from_the_right_recovery():
     def row(mode, choice, p):
-        return dict(mode=mode, choice=choice, p_failure=p, ms=100)
+        return dict(mode=mode, choice=choice, p_failure=p, ms=100, step=50 if mode else 10)
     s = m2_eval.summarize([
         row("grasp_miss", "grasp_miss", .9), row("grasp_miss", "in_grasp_slip", .8),  # same recovery
         row("object_drop", "wrong_object", .7), row("object_drop", None, .3),  # wrong one, and unreadable
@@ -75,7 +105,7 @@ def test_the_summary_separates_the_right_label_from_the_right_recovery():
     assert (s["windows"], s["failures"], s["unreadable"]) == (6, 4, 1)
     assert s["mode_accuracy"] == 0.25 and s["recovery_accuracy"] == 0.5
     assert s["failure_f1"] == pytest.approx(2 * 3 / (4 + 4))
-    assert s["roc_auc"] == 7 / 8
+    assert s["roc_auc"] == 7 / 8 and s["roc_auc_from_step_alone"] == 1
     assert s["f1"][s["classes"].index("grasp_miss")] == pytest.approx(2 / 3)
     assert np.isnan(s["f1"][s["classes"].index("wrong_placement")])
     assert s["groups"] == ["none", "re_approach", "rewind", "re_prompt"]

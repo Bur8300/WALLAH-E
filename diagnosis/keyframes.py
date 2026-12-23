@@ -23,13 +23,14 @@ from diagnosis.label import MAX_ERROR
 from rollouts.store import _write_atomic, parse_ranges, require_drive_mounted
 
 N_FRAMES = 4  # as in recovery.cascade.Cascade
+SPAN = (N_FRAMES - 1) * FRAME_GAP  # steps between the first and the last frame
 NEGATIVES = 4  # per successful episode
 SHEET_ROWS = 3
 
 
 def frame_steps(step):
     """The steps M2 sees at `step`, oldest first. Fewer early in an episode."""
-    return [t for t in range(step - (N_FRAMES - 1) * FRAME_GAP, step + 1, FRAME_GAP) if t >= 0]
+    return [t for t in range(step - SPAN, step + 1, FRAME_GAP) if t >= 0]
 
 
 def pick_windows(label):
@@ -38,16 +39,18 @@ def pick_windows(label):
     Failures: the first of each mode, at the step where the rule could tell. One that
     follows another failure within the time M2 sees is left out, as its images show both.
     No failure: from successful episodes only, spread over the time before anything went wrong.
+    They end SPAN steps before the first onset, because a mistake can show before a rule
+    dates it: a wrong object is already held before it counts as lifted.
     """
     found, seen, previous = [], set(), None
     for f in label["failures"]:
-        clear = previous is None or f["step"] - previous > (N_FRAMES - 1) * FRAME_GAP
+        clear = previous is None or f["step"] - previous > SPAN
         if clear and f["mode"] not in seen:
             found.append((f["step"], f["mode"]))
             seen.add(f["mode"])
         previous = f["step"]
     if label["success"]:
-        end = label["failures"][0]["onset"] if label["failures"] else label["steps"]
+        end = label["failures"][0]["onset"] - SPAN if label["failures"] else label["steps"]
         found += [(t, None) for t in sorted({int(end * (i + 0.5) / NEGATIVES) for i in range(NEGATIVES)}) if t < end]
     return found
 
@@ -59,6 +62,30 @@ def rebuild(env, states, eef_pos, step):
     if error > MAX_ERROR:
         raise RuntimeError(f"step {step}: the rebuilt arm is {100 * error:.1f} cm off, so the images would be wrong")
     return obs
+
+
+def outdated(out, config, tasks):
+    """[(task, label path, label, keyframes path), ...] where the windows are missing or do not fit the label."""
+    found = []
+    for task in tasks:
+        for path in sorted((Path(out) / "labels" / config).glob(f"seed*/task{task:02d}/init*.json")):
+            label = json.loads(path.read_text())
+            target = Path(out) / "keyframes" / path.relative_to(Path(out) / "labels")
+            saved = json.loads(target.read_text()) if target.exists() else None
+            if (saved is None or saved["rules"] != label["rules"]
+                    or [(w["step"], w["mode"]) for w in saved["windows"]] != pick_windows(label)):
+                found.append((task, path, label, target))
+    return found
+
+
+def label_rules(out, config, tasks):
+    """The one version of the rules behind these labels. Exits if there is none, or more."""
+    rules = {json.loads(p.read_text())["rules"]["code"] for t in tasks
+             for p in (Path(out) / "labels" / config).glob(f"seed*/task{t:02d}/init*.json")}
+    if len(rules) != 1:
+        sys.exit("No labels found; run diagnosis.label first." if not rules else
+                 "The labels come from different rules; rerun diagnosis.label for all of these tasks.")
+    return rules.pop()
 
 
 def load_windows(out, config, tasks):
@@ -114,23 +141,14 @@ def main():
     args = p.parse_args()
     require_drive_mounted(args.out)
 
-    todo, rules = {}, set()
-    for task in args.tasks:
-        for path in sorted((args.out / "labels" / args.config).glob(f"seed*/task{task:02d}/init*.json")):
-            label = json.loads(path.read_text())
-            rules.add(label["rules"]["code"])
-            target = args.out / "keyframes" / path.relative_to(args.out / "labels")
-            if not target.exists() or json.loads(target.read_text())["rules"] != label["rules"]:
-                todo.setdefault(task, []).append((path, label, target))
-    if len(rules) != 1:
-        sys.exit("No labels found; run diagnosis.label first." if not rules else
-                 "The labels come from different rules; rerun diagnosis.label for all of these tasks.")
-
+    rules, todo = label_rules(args.out, args.config, args.tasks), {}
+    for task, *episode in outdated(args.out, args.config, args.tasks):
+        todo.setdefault(task, []).append(episode)
     if todo:
         extract(args, todo)
     windows = load_windows(args.out, args.config, args.tasks)
     print("windows:", dict(Counter(w["mode"] or "none" for w in windows)))
-    folder = args.out / f"review_{rules.pop()}_tasks{'-'.join(map(str, args.tasks))}"
+    folder = args.out / f"review_{rules}_tasks{'-'.join(map(str, args.tasks))}"
     if (folder / "review.csv").exists():
         print(f"{folder} exists and was left as it is")
     else:
