@@ -196,9 +196,30 @@ def test_always_rewind_is_stored_apart_and_only_for_the_oracle():
     assert planned(args)[0].config == "oracle_always_rewind"
     plain = run_settings(parse_args([*BASE, "--config", "oracle"]), configs.load_parts("oracle"))
     assert run_settings(args, configs.load_parts("oracle", always_rewind=True)) == {**plain, "always_rewind": True}
-    for wrong in (["--config", "full_vlm", "--probes", "p"], ["--config", "oracle", "--stall-prompt"]):
+    for wrong in (["--config", "full_vlm", "--probes", "p"], ["--config", "backtrack", "--probes", "p"],
+                  ["--config", "oracle", "--stall-prompt"], ["--config", "full", "--stall-prompt"]):
         with pytest.raises(SystemExit):
             parse_args([*BASE, *wrong, "--always-rewind"])
+
+
+def test_always_rewind_changes_only_the_recovery_of_the_full_system():
+    class Empty(Sim):
+        def obs(self):
+            closed = self.gripper == CLOSE
+            return {**super().obs(), **({"robot0_gripper_qpos": np.array([0.0005, -0.0005])} if closed else {})}
+
+    events = []
+    for always in (False, True):
+        parts = configs.load_parts("full", stand_ins=True, always_rewind=always)
+        policy, sim = configs.make_policy(parts, vla, "task", Episode("full", 7, 0, 0), 100), Empty()
+        for _ in range(200):
+            sim.step(policy(sim.obs())[0])
+        events.append(policy.events[0])
+    plain, always = events
+    assert (plain["primitive"], always["primitive"]) == ("re_approach", "rewind")
+    assert (plain["mode"], plain["start"]) == (always["mode"], always["start"])
+    args = parse_args([*BASE, "--config", "full", "--always-rewind"])
+    assert planned(args)[0].config == "full_always_rewind"
 
 
 def test_open_loop_settings_are_unchanged_so_started_runs_can_resume():

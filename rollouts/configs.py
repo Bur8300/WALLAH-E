@@ -153,7 +153,8 @@ def make_policy(parts, vla, instruction, ep, every, env=None):
         score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)
     if config in ("full", "full_m1"):
         policy = RecoveringPolicy(vla, None, instruction, rng, rewind=get["make_rewind"](tau_low),
-                                  sub_instruction=get["make_sub_instruction"](instruction), cfg=cfg)
+                                  sub_instruction=get["make_sub_instruction"](instruction),
+                                  generic=parts.always_rewind, cfg=cfg)
         policy.monitor = sensors.Sensors(lambda: policy.last_gripper, policy.rows, score=score, tau_high=tau_high)
         policy.taus = dict(tau_low=float(tau_low), tau_high=float(tau_high)) if score else {}
         return policy
