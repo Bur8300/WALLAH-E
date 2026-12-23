@@ -11,6 +11,13 @@ from rollouts.store import Episode
 BASE = ["--tasks", "0", "--inits", "0", "--seeds", "7", "--out", "x"]
 
 
+@pytest.fixture(autouse=True)
+def no_m2_server(monkeypatch):
+    """Stand in for M2 here: the real one needs its server running."""
+    for name in ("diagnose", "make_sub_instruction"):
+        monkeypatch.setitem(configs.SOURCES, name, ("needs_a_server", name))
+
+
 class Sim:
     """An arm that follows its commands, enough to finish recovery moves."""
 
