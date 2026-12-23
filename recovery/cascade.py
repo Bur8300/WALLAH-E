@@ -22,6 +22,12 @@ class Cascade:
         self.since_query = query_gap
         self.vlm_calls = 0
 
+    def reset(self):
+        """Forget the past, after a recovery has moved the arm away from it."""
+        getattr(self.score, "reset", lambda: None)()
+        self.frames.clear()
+        self.since_query = self.query_gap
+
     def __call__(self, features, obs, can_alarm=True):
         """Returns (score, failure mode or None)."""
         self.frames.append({k: obs[k] for k in self.CAMERAS})

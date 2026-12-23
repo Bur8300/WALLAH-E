@@ -106,7 +106,8 @@ class RecoveringPolicy:
     """Create one per episode.
 
     policy(obs, instruction) -> (action, features)
-    monitor(features, obs, can_alarm) -> (score, failure mode or None)
+    monitor(features, obs, can_alarm) -> (score, failure mode or None);
+        monitor.reset(), if it has one, is called when a recovery ends
     rewind(rows, obs, offset, cfg, mode) -> [Move, ...]; rows are the buffered
         {pos, quat, gripper, score} dicts, oldest first
     sub_instruction(mode, obs) -> prompt, or None to keep the task prompt
@@ -196,3 +197,4 @@ class RecoveringPolicy:
         self.events[-1]["end"] = self.t  # first step back under the policy
         self.alarm_from = self.t + self.cfg.cooldown
         self.rows.clear()  # so a later rewind cannot return into this failure
+        getattr(self.monitor, "reset", lambda: None)()  # or old evidence would alarm again

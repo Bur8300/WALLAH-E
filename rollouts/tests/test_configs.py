@@ -1,0 +1,119 @@
+import json
+
+import numpy as np
+import pytest
+
+from recovery.controller import CLOSE, OPEN
+from rollouts import configs
+from rollouts.run_rollouts import SETTINGS, parse_args, planned, run_settings
+from rollouts.store import Episode
+
+BASE = ["--tasks", "0", "--inits", "0", "--seeds", "7", "--out", "x"]
+
+
+class Sim:
+    """An arm that follows its commands, enough to finish recovery moves."""
+
+    def __init__(self):
+        self.pos, self.gripper = np.array([0.0, 0, 1.0]), OPEN
+
+    def obs(self):
+        q = 0.04 if self.gripper == OPEN else 0.02
+        image = np.zeros((2, 2, 3), np.uint8)
+        return {"robot0_eef_pos": self.pos.copy(), "robot0_eef_quat": np.array([1.0, 0, 0, 0]),
+                "robot0_gripper_qpos": np.array([q, -q]),
+                "agentview_image": image, "robot0_eye_in_hand_image": image}
+
+    def step(self, action):
+        self.pos += 0.02 * np.asarray(action[:3])
+        self.gripper = action[6]
+
+
+def vla(obs, instruction):
+    return np.array([0.2, 0, 0, 0, 0, 0, CLOSE]), np.ones((7, 4), np.float16)
+
+
+def rollout(name, init=0, steps=520):
+    parts = configs.load_parts(name, probes=None, stand_ins=True)
+    policy = configs.make_policy(parts, vla, "task", Episode(name, 7, 0, init), every=100)
+    sim = Sim()
+    actions = []
+    for _ in range(steps):
+        action, _ = policy(sim.obs())
+        sim.step(action)
+        actions.append(action)
+    return policy, np.stack(actions), configs.episode_info(policy)
+
+
+def test_open_loop_is_the_plain_policy():
+    _, actions, info = rollout("open_loop")
+    np.testing.assert_array_equal(actions, np.tile(vla(None, None)[0], (520, 1)))
+    assert info == {}
+
+
+@pytest.mark.parametrize("name", [c for c in configs.CONFIGS if c != "open_loop"])
+def test_every_closed_loop_configuration_recovers_and_logs_it(name):
+    _, _, info = rollout(name)
+    assert len(info["recoveries"]) == 2
+    json.dumps(info)
+
+
+@pytest.mark.parametrize("name", ["periodic", "m1_rewind", "backtrack"])
+def test_baselines_always_rewind_and_never_use_the_vlm(name):
+    _, _, info = rollout(name)
+    assert {e["primitive"] for e in info["recoveries"]} == {"rewind"}
+    assert info["vlm_calls"] == 0
+
+
+def test_the_full_system_uses_the_diagnosed_mode():
+    _, _, info = rollout("full")
+    assert info["vlm_calls"] > 0
+    assert {e["mode"] for e in info["recoveries"]} <= set(configs.MODES)
+
+
+def test_resume_offsets_are_paired_across_configurations_but_differ_between_episodes():
+    a, b, c = rollout("backtrack")[0], rollout("full")[0], rollout("full", init=1)[0]
+    assert a.rng.bit_generator.state == b.rng.bit_generator.state
+    assert b.rng.bit_generator.state != c.rng.bit_generator.state
+
+
+def test_missing_modules_are_an_error_unless_stand_ins_are_requested(monkeypatch):
+    monkeypatch.setitem(configs.SOURCES, "diagnose", ("not_written_yet.client", "diagnose"))
+    with pytest.raises(RuntimeError, match="not_written_yet.client"):
+        configs.load_parts("full", probes="p", stand_ins=False)
+    assert "diagnose" in configs.load_parts("full", probes="p", stand_ins=True).stand_ins
+
+
+def test_a_broken_module_is_not_replaced_by_a_stand_in(tmp_path, monkeypatch):
+    (tmp_path / "half_done.py").write_text("import a_missing_dependency")
+    monkeypatch.syspath_prepend(tmp_path)
+    monkeypatch.setitem(configs.SOURCES, "diagnose", ("half_done", "diagnose"))
+    with pytest.raises(ModuleNotFoundError, match="a_missing_dependency"):
+        configs.load_parts("full", probes=None, stand_ins=True)
+
+
+def test_stand_in_runs_are_stored_apart_from_real_ones():
+    args = parse_args([*BASE, "--config", "full", "--stand-ins"])
+    assert planned(args)[0].config == "full_stand_in"
+
+
+def test_open_loop_settings_are_unchanged_so_started_runs_can_resume():
+    args = parse_args(BASE)
+    assert run_settings(args, configs.load_parts("open_loop")) == SETTINGS
+    assert planned(args)[0].config == "open_loop"
+
+
+def test_settings_change_when_a_probe_file_changes(tmp_path):
+    args = parse_args([*BASE, "--config", "backtrack", "--probes", str(tmp_path)])
+    parts = configs.load_parts("backtrack", stand_ins=True)
+    (tmp_path / "taus.json").write_text("1")
+    before = run_settings(args, parts)
+    assert before == run_settings(args, parts) == json.loads(json.dumps(before))
+    (tmp_path / "taus.json").write_text("2")
+    assert run_settings(args, parts) != before
+
+
+def test_configurations_with_m1_need_a_probe_folder():
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, "--config", "backtrack"])
+    parse_args([*BASE, "--config", "periodic"])
