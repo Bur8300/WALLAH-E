@@ -16,7 +16,7 @@ import numpy as np
 from diagnosis.labeler import goals_done, read_facts
 from diagnosis.oracle import TAU_LOW, Oracle, true_sub_instruction
 from recovery.cascade import Cascade
-from recovery.controller import OPEN, PRIMITIVE, Move, RecoveringPolicy
+from recovery.controller import OPEN, PRIMITIVE, Move, RecoveringPolicy, RecoveryConfig
 
 MODES = ("grasp_miss", "in_grasp_slip", "object_drop", "no_progress", "wrong_object", "wrong_placement")
 assert set(MODES) < set(PRIMITIVE)
@@ -95,11 +95,12 @@ class Parts:
     probes: Any = None
     get: dict = field(default_factory=dict)
     stand_ins: list = field(default_factory=list)  # names that are not the real thing
+    recovery: RecoveryConfig = RecoveryConfig()
 
 
-def load_parts(config, probes=None, stand_ins=False):
+def load_parts(config, probes=None, stand_ins=False, stall_prompt=False):
     """Import what a configuration needs, once per worker."""
-    parts, missing = Parts(config, probes), []
+    parts, missing = Parts(config, probes, recovery=RecoveryConfig(stall_prompt=stall_prompt)), []
     for name in CONFIGS[config]:
         module, attr = SOURCES[name]
         try:
@@ -126,26 +127,26 @@ def _no_vlm(frames, instruction):
 
 def make_policy(parts, vla, instruction, ep, every, env=None):
     """A fresh policy(obs) -> (action, features) for one episode."""
-    get, config = parts.get, parts.config
+    get, config, cfg = parts.get, parts.config, parts.recovery
     if config == "open_loop":
         return partial(vla, instruction=instruction)
     # Without the configuration, so that all of them draw the same offsets.
     rng = np.random.default_rng([ep.seed, ep.task, ep.init])
     if config == "periodic":
         return RecoveringPolicy(vla, get["Periodic"](every), instruction, rng,
-                                rewind=get["rewind_fixed"], generic=True)
+                                rewind=get["rewind_fixed"], generic=True, cfg=cfg)
     if config == "oracle":
         policy = RecoveringPolicy(vla, None, instruction, rng, rewind=get["make_rewind"](TAU_LOW),
-                                  sub_instruction=true_sub_instruction(instruction, lambda: goals_done(env)))
+                                  sub_instruction=true_sub_instruction(instruction, lambda: goals_done(env)), cfg=cfg)
         policy.monitor = Oracle(lambda: read_facts(env, policy.last_gripper), policy.rows)
         return policy
     score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)
     monitor = Cascade(score, get.get("diagnose", _no_vlm), instruction, tau_low, tau_high)
     if config == "full":
         return RecoveringPolicy(vla, monitor, instruction, rng, rewind=get["make_rewind"](tau_low),
-                                sub_instruction=get["make_sub_instruction"](instruction))
+                                sub_instruction=get["make_sub_instruction"](instruction), cfg=cfg)
     rewind = get["rewind_fixed"] if config == "m1_rewind" else get["make_rewind"](tau_low)
-    return RecoveringPolicy(vla, monitor, instruction, rng, rewind=rewind, generic=True)
+    return RecoveringPolicy(vla, monitor, instruction, rng, rewind=rewind, generic=True, cfg=cfg)
 
 
 def episode_info(policy):

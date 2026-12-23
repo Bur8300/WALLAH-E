@@ -31,6 +31,7 @@ class RecoveryConfig:
     retract_height: float = 0.09
     min_grip_width: float = 0.005  # fingers closed further than this hold nothing
     prompt_steps: int = 150     # policy steps with the sub-instruction
+    stall_prompt: bool = False  # after rewinding from no_progress, also use the sub-instruction
 
 
 @dataclass(frozen=True)
@@ -174,14 +175,16 @@ class RecoveringPolicy:
             moves = re_approach(rows, obs, offset, self.cfg)
         elif primitive == "re_prompt":
             moves = release_and_retract(rows, obs, offset, self.cfg)
-            self.prompt = self.sub_instruction(mode, obs)
-            self.prompt_left = self.cfg.prompt_steps if self.prompt else 0
         elif self.rewind is None:
             raise NotImplementedError(f"{mode} needs a rewind, and none was given")
         else:
             moves = self.rewind(rows, obs, offset, self.cfg, mode)
         self.moves, self.move_step = deque(moves), 0
-        self.events.append(dict(mode=mode, primitive=primitive, score=float(score), start=self.t, end=None))
+        event = dict(mode=mode, primitive=primitive, score=float(score), start=self.t, end=None)
+        if primitive == "re_prompt" or (self.cfg.stall_prompt and mode == "no_progress" and not self.generic):
+            self.prompt = event["prompt"] = self.sub_instruction(mode, obs)
+            self.prompt_left = self.cfg.prompt_steps if self.prompt else 0
+        self.events.append(event)
 
     def _recovery_action(self, obs):
         while self.moves:
