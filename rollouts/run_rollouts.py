@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from diagnosis.labeler import Rules
+from monitor.sensors import SensorRules
 from rollouts.configs import CONFIGS, episode_arrays, episode_info, fingerprint, load_parts, make_policy, needs_probes
 from rollouts.store import Store, parse_ranges, plan, require_drive_mounted, shard
 
@@ -33,18 +34,18 @@ def parse_args(argv=None):
     p.add_argument("--stand-ins", action="store_true",
                    help="fake any module that is missing; for testing only, saved to <config>_stand_in")
     p.add_argument("--stall-prompt", action="store_true",
-                   help="full and oracle: after rewinding from a stall, continue with the sub-goal prompt; "
+                   help="full, full_m1, full_vlm and oracle: after rewinding from a stall, continue with the sub-goal prompt; "
                         "saved to <config>_stall_prompt")
     p.add_argument("--always-rewind", action="store_true",
-                   help="oracle only: rewind whatever the failure mode; saved to oracle_always_rewind")
+                   help="full, full_m1 and oracle: rewind whatever the failure mode; saved to <config>_always_rewind")
     p.add_argument("--shard", default="0/1", help="set by rollouts.launch")
     args = p.parse_args(argv)
     if needs_probes(args.config) and not args.probes and not args.stand_ins:
         p.error(f"--config {args.config} needs --probes")
-    if args.stall_prompt and args.config not in ("full", "oracle"):
-        p.error("--stall-prompt is only for full and oracle")
-    if args.always_rewind and (args.config != "oracle" or args.stall_prompt):
-        p.error("--always-rewind is only for oracle, without --stall-prompt")
+    if args.stall_prompt and args.config not in ("full", "full_m1", "full_vlm", "oracle"):
+        p.error("--stall-prompt is only for the full configurations and oracle")
+    if args.always_rewind and (args.config not in ("full", "full_m1", "oracle") or args.stall_prompt):
+        p.error("--always-rewind is only for full, full_m1 and oracle, without --stall-prompt")
     return args
 
 
@@ -62,6 +63,8 @@ def run_settings(args, parts):
         extra["every"] = args.every
     if args.config == "oracle":
         extra["rules"] = asdict(Rules())
+    if args.config in ("full", "full_m1"):
+        extra["sensors"] = asdict(SensorRules())
     if args.always_rewind:
         extra["always_rewind"] = True
     if needs_probes(args.config) and args.probes:

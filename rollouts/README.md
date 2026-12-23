@@ -29,7 +29,9 @@ cd /content/WALLAH-E
 | `periodic` | every `--every` steps (default 100) | fixed-length rewind | `Periodic`, `rewind_fixed` |
 | `m1_rewind` | M1 | fixed-length rewind | `load_probe`, `rewind_fixed` |
 | `backtrack` | M1 | rewind to the last safe step | `load_probe`, `make_rewind` |
-| `full` | M1 -> M2 | by failure mode | `load_probe`, `make_rewind`, `diagnose`, `make_sub_instruction` |
+| `full` | robot sensors | by failure mode | `make_rewind`, `make_sub_instruction` |
+| `full_m1` | robot sensors, or M1 above `tau_high` | by failure mode | also `load_probe` |
+| `full_vlm` | M1 -> M2, as proposed | by failure mode | `load_probe`, `make_rewind`, `diagnose`, `make_sub_instruction` |
 | `oracle` | true simulator state | by failure mode | `make_rewind` |
 
 Module paths are in `SOURCES` in `configs.py`.
@@ -37,16 +39,19 @@ Module paths are in `SOURCES` in `configs.py`.
 - **M1:** configurations that use it need `--probes <folder>`.
 - **Testing before a module exists:** add `--stand-ins`. Missing modules are faked, with
   made-up alarms, and episodes go to `<config>_stand_in/`. Never report these.
-- **`--stall-prompt`** (`full` and `oracle` only): after rewinding from a stall, continue with the
+- **Robot sensors** (`monitor/sensors.py`): the arm stopped for 60 steps, or the gripper closed on nothing. They replace the
+  zero-shot VLM in `full`, which could not tell failures from normal steps.
+- **`--stall-prompt`** (`full`, `full_m1`, `full_vlm` and `oracle` only; all but `oracle` need the M2 server for it): after rewinding from a stall, continue with the
   sub-goal prompt for 150 steps. Saved to `<config>_stall_prompt/`, so both versions can be compared.
   Tasks 5 and 8 have no sub-goal prompts and only rewind.
-- **`--always-rewind`** (`oracle` only): the same detection, timing and limits, but every recovery is a rewind that
-  is not told the failure mode. Saved to `oracle_always_rewind/`. Against `oracle`, this shows what choosing
+- **`--always-rewind`** (`full`, `full_m1` and `oracle` only): the same detection, timing and limits, but every recovery is a rewind that
+  is not told the failure mode. Saved to `<config>_always_rewind/`. Against the plain `oracle`, this shows what choosing
   the recovery by failure mode adds, without the mistakes of M1 and M2.
-- **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every`, the
+  With `full`, it also shows what the trigger adds: against `backtrack`, only the alarms and the steps they call safe differ.
+- **Frozen settings:** a run refuses to resume if `RecoveryConfig`, `--every`, the sensor rules, the
   oracle's thresholds or any probe file changed. Changes to code or to M2 are not detected, only the commit is saved.
 - **Saved per episode:** `recoveries` (mode, primitive, score, start, end, and `prompt` if a sub-goal was asked for),
-  `vlm_calls`, `tau_low` and `tau_high`. For `full` also `m2_calls` (step, mode, time, ms); `pid` and `time`
+  `vlm_calls`, `tau_low` and `tau_high`. For `full_vlm` also `m2_calls` (step, mode, time, ms); `pid` and `time`
   find the raw answer and probability in the M2 server's `calls.jsonl`. Keep that file on Drive.
   `features` are NaN on steps where recovery drove the arm.
 

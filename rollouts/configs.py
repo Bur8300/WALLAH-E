@@ -17,6 +17,7 @@ import numpy as np
 
 from diagnosis.labeler import goals_done, read_facts
 from diagnosis.oracle import TAU_LOW, Oracle, true_sub_instruction
+from monitor import sensors
 from recovery.cascade import Cascade
 from recovery.controller import OPEN, PRIMITIVE, Move, RecoveringPolicy, RecoveryConfig
 
@@ -29,7 +30,9 @@ CONFIGS = {
     "periodic": ("Periodic", "rewind_fixed"),
     "m1_rewind": ("load_probe", "rewind_fixed"),
     "backtrack": ("load_probe", "make_rewind"),
-    "full": ("load_probe", "make_rewind", "diagnose", "make_sub_instruction"),
+    "full": ("make_rewind", "make_sub_instruction"),
+    "full_m1": ("load_probe", "make_rewind", "make_sub_instruction"),
+    "full_vlm": ("load_probe", "make_rewind", "diagnose", "make_sub_instruction"),
     "oracle": ("make_rewind",),
 }
 SOURCES = {
@@ -145,9 +148,18 @@ def make_policy(parts, vla, instruction, ep, every, env=None):
                                   generic=parts.always_rewind, cfg=cfg)
         policy.monitor = Oracle(lambda: read_facts(env, policy.last_gripper), policy.rows)
         return policy
-    score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)
+    score, tau_low, tau_high = None, sensors.TAU_LOW, None
+    if needs_probes(config):
+        score, tau_low, tau_high = get["load_probe"](parts.probes, ep.init)
+    if config in ("full", "full_m1"):
+        policy = RecoveringPolicy(vla, None, instruction, rng, rewind=get["make_rewind"](tau_low),
+                                  sub_instruction=get["make_sub_instruction"](instruction),
+                                  generic=parts.always_rewind, cfg=cfg)
+        policy.monitor = sensors.Sensors(lambda: policy.last_gripper, policy.rows, score=score, tau_high=tau_high)
+        policy.taus = dict(tau_low=float(tau_low), tau_high=float(tau_high)) if score else {}
+        return policy
     monitor = Cascade(score, get.get("diagnose", _no_vlm), instruction, tau_low, tau_high)
-    if config == "full":
+    if config == "full_vlm":
         policy = RecoveringPolicy(vla, monitor, instruction, rng, rewind=get["make_rewind"](tau_low),
                                   sub_instruction=get["make_sub_instruction"](instruction), cfg=cfg)
         policy.m2_calls = []
@@ -175,6 +187,7 @@ def episode_info(policy):
         info.update(m2_calls=policy.m2_calls, pid=os.getpid())  # pid and time find a call in the M2 server's log
     if isinstance(monitor, Cascade):
         info.update(tau_low=float(monitor.tau_low), tau_high=float(monitor.tau_high))
+    info.update(getattr(policy, "taus", {}))
     return info
 
 
