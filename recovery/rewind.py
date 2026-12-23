@@ -19,7 +19,8 @@ WAYPOINT_STEPS = 10    # give up on a waypoint after this many steps
 def make_rewind(tau_low):
     """Rewind to the last step that M1 scored as safe."""
     def rewind(rows, obs, offset, cfg, mode):
-        return _go_back(rows, _last_safe(rows, _far(rows, obs), tau_low), offset, cfg, mode)
+        target = last_safe(rows, obs, tau_low)
+        return _go_back(rows, 0 if target is None else target, offset, cfg, mode)
     return rewind
 
 
@@ -33,13 +34,13 @@ def _far(rows, obs):
     return [np.linalg.norm(r["pos"] - here) >= MIN_DISTANCE for r in rows]
 
 
-def _last_safe(rows, far, tau_low):
-    """Index of the latest far row that ends a run of safe scores, else the oldest."""
-    safe = [r["score"] < tau_low for r in rows]
+def last_safe(rows, obs, tau_low):
+    """Index of the latest far row that ends a run of safe scores, None without one."""
+    far, safe = _far(rows, obs), [r["score"] < tau_low for r in rows]
     for i in range(len(rows) - 1, SAFE_STEPS - 2, -1):
         if far[i] and all(safe[i - SAFE_STEPS + 1:i + 1]):
             return i
-    return 0
+    return None
 
 
 def _steps_back(rows, far, steps):
