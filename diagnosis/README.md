@@ -36,6 +36,7 @@ whether `choice` varies. Then repeat with `--workers 4 --inits 2-5` and watch `n
 - **Frozen once closed-loop runs start:** the model, both prompts and `SUB_GOALS`. Runs do not detect changes here.
 
 **Log:** `calls.jsonl` in the log folder, one row per call. The first 20 grids of each start are saved in `grids/`.
+If a write fails, M2 still answers and the row goes to the server output instead (`LOG FAILED` in `/content/m2.log`).
 
 | Field | Meaning |
 |---|---|

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from rollouts.store import require_drive_mounted
+
 MODEL = "Qwen/Qwen3-VL-4B-Instruct"
 MAX_NEW_TOKENS = 12
 GRIDS_TO_SAVE = 20  # per server start, to look at by eye
@@ -80,13 +82,17 @@ def make_server(port, log_dir):
                 choice = parse(raw, req["choices"])
                 result = dict(raw=raw, choice=choice, p_not_first=p, ms=round(1000 * (time.time() - received), 1))
                 # wait_ms: time spent queueing behind the other workers.
-                self.server.log({**req["info"], "time": received,
-                                 "wait_ms": round(1000 * (received - req["sent"]), 1), **result,
-                                 "prompt": req["prompt"]}, image)
+                row = {**req["info"], "time": received, "wait_ms": round(1000 * (received - req["sent"]), 1),
+                       **result, "prompt": req["prompt"]}
                 status = 200
             except Exception as e:  # the client must see this as an error, never as "no failure"
                 status, result = 500, dict(error=repr(e))
                 print(f"ERROR {e!r}", flush=True)
+            if status == 200:
+                try:
+                    self.server.log(row, image)
+                except Exception as e:  # e.g. Drive is full; M2 has answered, so the episode can go on
+                    print(f"LOG FAILED {e!r}: {json.dumps(row)}", flush=True)
             body = json.dumps(result).encode()
             self.send_response(status)
             self.send_header("Content-Length", str(len(body)))
@@ -100,14 +106,14 @@ def make_server(port, log_dir):
         calls = unreadable = 0
 
         def log(self, row, image):
-            with open(log_dir / "calls.jsonl", "a", encoding="utf-8") as f:
-                f.write(json.dumps(row) + "\n")
-            if self.calls < GRIDS_TO_SAVE:
-                self.save_grid(image, log_dir / "grids" / f"{row['time']:.3f}_{row['kind']}_{row['choice']}.png")
-            self.calls += 1
+            self.calls += 1  # first, so that a failing write is not retried forever
             if row["choice"] is None:
                 self.unreadable += 1
                 print(f"unreadable {self.unreadable}/{self.calls}: {row['raw']!r}", flush=True)
+            with open(log_dir / "calls.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+            if self.calls <= GRIDS_TO_SAVE:
+                self.save_grid(image, log_dir / "grids" / f"{row['time']:.3f}_{row['kind']}_{row['choice']}.png")
 
         def save_grid(self, image, path):
             from PIL import Image
@@ -121,6 +127,7 @@ def main():
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--log-dir", required=True)
     args = p.parse_args()
+    require_drive_mounted(args.log_dir)
     # Take the port before loading, so a second server fails before it uses GPU memory.
     server = make_server(args.port, args.log_dir)
     server.answer = load_qwen()
