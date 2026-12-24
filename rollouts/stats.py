@@ -58,6 +58,22 @@ def load(folders, seeds):
     return {c: runs[c] for c in sorted(runs, key=lambda c: (list(NAMES).index(c) if c in NAMES else 99, c)) if runs[c]}
 
 
+def settings_warnings(folders, configs):
+    """Settings that differ between folders or configurations, or are missing."""
+    seen, warnings = {}, []
+    for path in (Path(f) / c / "settings.json" for f in folders for c in configs if (Path(f) / c).is_dir()):
+        if not path.exists():
+            warnings.append(f"{path} is missing, so its settings cannot be compared")
+            continue
+        for name, value in json.loads(path.read_text()).items():
+            for key, v in value.items() if isinstance(value, dict) else [("", value)]:
+                if key != "stall_prompt":  # differs on purpose
+                    where = seen.setdefault(f"{name}.{key}".rstrip("."), {})
+                    where.setdefault(json.dumps(v, sort_keys=True), []).append(str(path.parent))
+    return warnings + [f"different {name}: " + "; ".join(f"{v} in {', '.join(at)}" for v, at in where.items())
+                       for name, where in seen.items() if len(where) > 1]
+
+
 def bootstrap(values, tasks):
     """95% interval of the mean. Episodes are redrawn within their task, as the tasks are fixed."""
     values, tasks, rng = np.asarray(values, float), np.asarray(tasks), np.random.default_rng(0)
@@ -84,6 +100,12 @@ def compare(ours, other):
     gained, lost = int((diff > 0).sum()), int((diff < 0).sum())
     return dict(n=len(keys), ours=float(a.mean()), other=float(b.mean()), diff=float(diff.mean()),
                 ci=bootstrap(diff, [k[1] for k in keys]), gained=gained, lost=lost, p=mcnemar(gained, lost))
+
+
+def with_mode(ours, other, mode):
+    """The episodes of `ours` where either side recovered from this failure mode."""
+    return {k: m for k, m in ours.items() if any(
+        r["mode"] == mode for side in (m, other.get(k, {})) for r in side.get("recoveries", []))}
 
 
 def describe(run, base):
@@ -113,6 +135,11 @@ def analyse(runs):
     configs = {c: describe(run, base) for c, run in runs.items()}
     pairs = [dict(a=a, b=b, shows=text, **result) for a, b, text in PAIRS
              if a in runs and b in runs and (result := compare(runs[a], runs[b]))]
+    # The two versions of `full` recover differently only from a missed grasp.
+    missed = None
+    if all(c in runs for c in PAIRS[0][:2]):
+        ours, other = (runs[c] for c in PAIRS[0][:2])
+        missed = compare(with_mode(ours, other, "grasp_miss"), other)
     ceiling = None
     if all(c in runs for c in (BASE, "full", "oracle")):
         keys = runs[BASE].keys() & runs["full"].keys() & runs["oracle"].keys()
@@ -128,7 +155,7 @@ def analyse(runs):
             warnings.append(f"{c} mixes code versions {sorted(map(str, commits))}")
         if missing := len(base.keys() - runs[c].keys()):
             warnings.append(f"{c} misses {missing} of the {len(base)} open-loop episodes")
-    return dict(configs=configs, pairs=pairs, oracle_ceiling=ceiling, warnings=warnings)
+    return dict(configs=configs, pairs=pairs, rq2_after_grasp_miss=missed, oracle_ceiling=ceiling, warnings=warnings)
 
 
 def points(x):
@@ -153,10 +180,14 @@ def report(s):
             row += (f"{pct(100 * v['other']):>17}{points(v['diff']):>8}{interval(v['ci']):>16}"
                     f"{v['gained']:>8}/{v['lost']:<4}{p_value(v['p']).removeprefix('= '):>8}")
         lines.append(row)
-    lines += ["", "Paired comparisons (change in points, exact McNemar test). Only the one marked RQ2 answers it; the others are exploratory."] if s["pairs"] else []
+    lines += ["", "Paired comparisons (change in points, exact McNemar test). Only the one marked RQ2 answers it; the others are exploratory.",
+              "The p-value decides, the interval shows the size of the effect."] if s["pairs"] else []
     for r in s["pairs"]:
         lines.append(f"{NAMES[r['a']]} vs {NAMES[r['b']]}: {points(r['diff'])} {interval(r['ci'])}, "
                      f"gained {r['gained']}, lost {r['lost']}, p {p_value(r['p'])}, {r['n']} episodes. Shows: {r['shows']}")
+        if (r["a"], r["b"]) == PAIRS[0][:2] and (m := s["rq2_after_grasp_miss"]):
+            lines.append(f"    only episodes with a grasp_miss recovery in either: {points(m['diff'])} {interval(m['ci'])}, "
+                         f"gained {m['gained']}, lost {m['lost']}, p {p_value(m['p'])}, {m['n']} episodes")
     if c := s["oracle_ceiling"]:
         lines += ["", f"Share of the oracle's gain that the full system gets: {100 * c['share']:.0f}% ({c['n']} episodes, wins {c['wins']})"]
     lines += ["", "Recoveries"]
@@ -248,6 +279,7 @@ def main():
     if not (runs := load(args.out, args.seeds)):
         sys.exit(f"No finished episodes in {', '.join(map(str, args.out))}")
     s = analyse(runs)
+    s["warnings"] += settings_warnings(args.out, runs)
     text = report(s)
     print(text)
     args.save.mkdir(parents=True, exist_ok=True)

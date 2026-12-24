@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from rollouts.stats import analyse, bootstrap, compare, load, mcnemar, report
+from rollouts.stats import analyse, bootstrap, compare, load, mcnemar, report, settings_warnings
 
 
 def episode(success, seed=7, task=0, init=0, **more):
@@ -75,3 +75,31 @@ def test_the_planned_pairs_are_compared_and_reported():
     [pair] = s["pairs"]
     assert (pair["a"], pair["b"], pair["gained"], pair["lost"]) == ("full", "full_always_rewind", 2, 0)
     assert "gained 2, lost 0, p = 0.500, 3 episodes" in report(s)
+
+
+def test_rq2_is_also_reported_for_episodes_with_a_missed_grasp():
+    def runs(wins, modes):
+        return {(7, 0, i): episode(w, init=i, recoveries=[dict(mode=m, primitive="rewind") for m in ms])
+                for i, (w, ms) in enumerate(zip(wins, modes))}
+    stall, miss = ["no_progress"], ["no_progress", "grasp_miss"]
+    s = analyse({"full": runs([1, 1, 1, 0], [miss, stall, [], stall]),
+                 "full_always_rewind": runs([0, 0, 1, 1], [miss, stall, miss, stall])})
+    m = s["rq2_after_grasp_miss"]
+    assert (s["pairs"][0]["n"], m["n"], m["gained"], m["lost"]) == (4, 2, 1, 0)
+    assert "grasp_miss recovery in either: +50.0" in report(s)
+
+
+def test_different_settings_are_reported(tmp_path):
+    def save(folder, config, steps, **more):
+        path = tmp_path / folder / config / "settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(max_steps=520, recovery=dict(buffer_steps=steps, **more))))
+    save("a", "full", 150, stall_prompt=False)
+    save("a", "oracle_stall_prompt", 150, stall_prompt=True)
+    folders, configs = [tmp_path / "a", tmp_path / "b"], ["full", "oracle_stall_prompt"]
+    assert settings_warnings(folders, configs) == []
+    save("b", "full", 100)
+    [warning] = settings_warnings(folders, configs)
+    assert "recovery.buffer_steps" in warning and "100 in" in warning and "150 in" in warning
+    (tmp_path / "b/full/settings.json").unlink()
+    assert "missing" in settings_warnings(folders, configs)[0]

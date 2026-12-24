@@ -71,6 +71,6 @@ python -m rollouts.stats --out /content/drive/MyDrive/wallah-e <other folders> -
 ```
 
 - Give the folder of everyone whose runs should count. The same episode in two folders is an error.
-- Read the `CHECK` lines at the end: missing episodes, mixed code versions, or another GPU than open loop.
+- Read the `CHECK` lines at the end: missing episodes, mixed code versions, different settings, or another GPU than open loop.
 
 Tests (no GPU): `uv run --no-project --python 3.10 --with numpy --with pytest python -m pytest rollouts`
