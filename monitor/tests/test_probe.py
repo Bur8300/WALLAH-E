@@ -122,8 +122,8 @@ def test_rewind_targets_counts_alarms_without_a_safe_step():
     stopped = pos.copy()
     stopped[90:] = pos[90]
     late, early, none = np.zeros(200), np.zeros(200), np.zeros(200)
-    late[150:] = 1                    # safe until the alarm
-    early[20:], early[150:] = 0.5, 1  # last safe step 130 steps before the alarm
+    late[190:] = 1                    # safe until the alarm
+    early[20:], early[190:] = 0.5, 1  # last safe step 171 steps before the alarm
     found = rewind_targets([late, early, late, none], [pos, pos, stopped, pos], 0.3, 0.9)
     assert (found["alarms"], found["no_safe_step"], found["of_these_safe_but_too_close"]) == (3, 1, 0)
     still = np.zeros((200, 3))
