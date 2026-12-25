@@ -1,0 +1,262 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=1.9cm]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{graphicx,xcolor}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath}
+
+\setlist{nosep,leftmargin=*}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+% Everything still missing is marked with \pending, so it cannot be overlooked.
+\newcommand{\pending}[1]{\textcolor{red}{[#1]}}
+\newcommand{\tlow}{\tau_{\text{low}}}
+\newcommand{\thigh}{\tau_{\text{high}}}
+
+\begin{document}
+\begin{center}
+{\Large\bfseries Which Monitor Should Trigger Recovery?\\[2pt] Runtime Monitoring and Recovery for a Frozen Vision-Language-Action Policy\par}
+\vspace{4pt}
+YZV406E Robotics --- Term Project Report\\
+Berkay Türk, Burak Emre Polat, Metin Furkan Amarat \quad 28.12.2026
+\end{center}
+
+\begin{abstract}\noindent
+OpenVLA solves only 56\% of our LIBERO-Long episodes. We ask how to detect its failures at runtime without retraining it, and whether choosing the recovery by failure mode beats a plain rewind. We compare a probe on the policy's hidden states (M1, after SAFE), a zero-shot vision-language model (M2), and two rules on the robot's own sensors. M2 did not work: it raised false alarms on 90\% of normal windows. The sensor rules caught 62 of 69 failures on tasks not used for tuning them, with alarms in 8 of 81 successful episodes. M1 at its strict threshold caught fewer, 47 of 69, but with no false alarm there. In closed loop on tasks 0--3, recovery raised success from 58.0\% to 62.5\%, which is not statistically significant ($p=0.19$), and choosing the recovery by failure mode made no measurable difference (+0.5 points, $p=1.0$). \pending{Update with tasks 4--9.}
+\end{abstract}
+
+\section{Introduction}
+Vision-Language-Action (VLA) policies such as OpenVLA~\cite{openvla} follow language instructions, but fail often on long tasks. The released checkpoint reaches 53.7\% on LIBERO-Long~\cite{openvla,libero}. Retraining a 7B policy for each failure is impractical on one GPU, so we keep it frozen and add a monitor that raises an alarm and a controller that then recovers.
+
+Our primary reference is SAFE~\cite{safe}, which trains a small detector on a VLA's hidden states and sets its alarm threshold with conformal prediction. SAFE stops at the alarm. It does not say what went wrong, and it does not act. We study what comes next:
+\begin{itemize}
+\item \textbf{RQ1 (detection and cost).} Which monitor detects failures well enough, early enough and cheaply enough to trigger recovery?
+\item \textbf{RQ2 (recovery).} Does choosing the recovery by failure mode raise success by at least 5 points over a plain rewind with the same alarms and limits?
+\end{itemize}
+
+\textbf{What we found so far.}
+\begin{itemize}
+\item Most failures are of two kinds: the arm stops, or the gripper closes on nothing. Two rules on the robot's own sensors detect both.
+\item The learned probe is complementary. On unseen tasks it caught 4 failures that the rules missed, at no extra false alarm.
+\item A zero-shot 4B VLM could not tell failures from normal steps in our setting.
+\item Recovery helps a little at best, and the failure mode has not mattered yet. \pending{Confirm with tasks 4--9.}
+\end{itemize}
+
+\section{Related Work}
+\textbf{Internal monitors.} SAFE~\cite{safe} scores every step from features the policy already computes, so it is cheap, but it returns only a number. \textbf{VLM monitors.} AHA~\cite{aha} fine-tunes a 13B model to explain failures from images, and Code-as-Monitor~\cite{cam} lets a VLM write constraint checks. Both say more about a failure, at a higher cost. \textbf{Recovery.} Backtrack~\cite{backtrack} drives the arm back along its recent path before a frozen VLA tries again, whatever the failure was. RESCUE~\cite{rescue} shows that good detection does not imply that a failure can still be recovered, which is why we include an oracle. We connect these lines: the same episodes, several triggers, and a recovery that may or may not use the failure mode.
+
+\section{Method}
+\subsection{Setup}
+We use the OpenVLA-7B LIBERO-10 checkpoint~\cite{openvla} with greedy decoding on the ten tasks of LIBERO-Long~\cite{libero}, with 50 fixed initial states per task, seed 7, and at most 520 steps. All configurations start from the same states, so they can be compared in pairs. All runs use the same GPU type (NVIDIA A100, 80\,GB), since rendering differences can change the policy's actions.
+
+\subsection{Monitors}
+\textbf{M1, a probe on hidden states.} At each step we average OpenVLA's last-layer state (4096 values) over the seven action tokens, reduce it to 64 principal components, and score it with a small MLP. Scores are smoothed over about 10 steps. As in SAFE, every step carries the outcome of its episode as its label, and the classes are balanced. This is not SAFE's own model: an LSTM on the full features, as in SAFE, overfitted in our cross-validation.
+
+M1 is trained on SAFE's released OpenVLA rollouts (500 episodes). They start from the same initial states as ours, so we train two probes. Probe \emph{a} sees initial states 0--24 and is used on 25--49, and probe \emph{b} the reverse. Within each half, 8 of the 25 states are kept only for thresholds. Conformal prediction on the peak scores of successful episodes gives $\tlow$ (target: 30\% false alarms) and $\thigh$ (target: 5\%). Scores of the two probes are never ranked together.
+
+\textbf{M2, a vision-language model.} Qwen3-VL-4B~\cite{qwen3vl}, zero-shot, sees recent workspace and wrist images and the instruction, and names one of six failure modes or none. \pending{Berkay: input frames, prompt, latency.}
+
+\textbf{Sensor rules.} They use only the arm position, the finger width and the gripper command:
+\begin{itemize}
+\item \emph{no progress}: the arm stayed within 1\,cm on every axis for 60 steps;
+\item \emph{missed grasp}: the fingers closed to less than 2\,mm, and 60 steps after closing the gripper still holds nothing.
+\end{itemize}
+
+\textbf{Oracle.} Rules on the true simulator state detect six failure modes, and alarm 60 steps after a failure began, since the policy often corrects itself. The same rules label our logged episodes. \pending{Berkay/Metin: check of the labels by hand.}
+
+\subsection{Recovery}
+Recovery moves the arm with the same controller as the policy. Its steps count toward the 520, and nothing is reset. Every configuration has the same limits: at most 2 recoveries per episode, 12 steps before the next alarm, and a small random offset, because greedy decoding would otherwise repeat the same mistake.
+\begin{itemize}
+\item \textbf{Rewind} (no progress, dropped object, unknown): follow the recorded path back to the latest pose that was scored safe for 5 steps in a row and is at least 5\,cm away. Without one, go to the oldest pose in a buffer of 150 steps.
+\item \textbf{Re-approach} (missed grasp, slip): open the gripper and return to the last pose at least 8\,cm above the grasp.
+\item \textbf{Re-prompt} (wrong object or place): release, retract, and use a sub-goal prompt for 150 steps. OpenVLA followed only 4 of the 16 sub-goal prompts we tested, meaning that it reached the goal within 150 steps in at least 5 of 10 episodes. All others keep the task prompt.
+\end{itemize}
+
+\begin{table}[t]\centering\small
+\caption{Configurations. All of them share the same limits on recovery.}\label{tab:configs}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Name & Alarm & Recovery\\
+\midrule
+Open loop & none & none\\
+Backtrack & M1 above $\thigh$ & rewind, safe steps from M1\\
+Full, always rewind & sensor rules & rewind, not told the failure mode\\
+Full & sensor rules & by failure mode\\
+Oracle & true simulator state & by failure mode\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Changes from the proposal}
+\begin{itemize}
+\item \textbf{The main system uses sensor rules, not the M1$\rightarrow$M2 cascade,} because zero-shot M2 did not work (Section~\ref{sec:m2}). We did not fine-tune M2 with LoRA~\cite{lora}. RQ1 therefore compares monitors, not the cascade's cost.
+\item \textbf{RQ2 compares \emph{full} with \emph{full, always rewind}.} They share all alarms, so only the choice of recovery differs.
+\item \textbf{One seed instead of two,} and no LIBERO-Goal or LIBERO-Plus.
+\item \textbf{A pose buffer of 150 steps} instead of 40--60, since a stall takes 60 steps to detect. A rewind must also move the arm at least 5\,cm.
+\item \textbf{No periodic retry and no fixed-length rewind with M1.} \pending{Confirm that these two are dropped.}
+\end{itemize}
+Sensor limits and labeling rules were tuned on open-loop tasks 0--3. The buffer length was chosen from open-loop episodes and a small oracle test. M1's thresholds come from SAFE's rollouts alone and were frozen before the main backtrack runs. The list of usable sub-goal prompts comes from a separate prompt test and was fixed before the main oracle runs.
+
+\section{Experiments}
+\subsection{How OpenVLA fails}
+\begin{table}[t]\centering\small
+\caption{Open-loop success out of 50 episodes per task, seed 7.}\label{tab:open}
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+Task & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 0--6\\
+\midrule
+Successes & 30 & 36 & 26 & 24 & 17 & 40 & 24 & \pending{} & \pending{} & \pending{} & 197/350\\
+Rate & 60\% & 72\% & 52\% & 48\% & 34\% & 80\% & 48\% & & & & 56.3\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:open} gives 56.3\% on tasks 0--6, in line with the 53.7\% reported for all ten tasks. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. \pending{Labels for tasks 4--9.}
+
+\subsection{Experiment 1: M1 and the sensor rules (Burak)}
+\begin{table}[t]\centering\small
+\caption{First alarm per open-loop episode. \emph{Caught}: failed episodes with an alarm. \emph{False}: successful episodes with an alarm. \emph{Step}: median first alarm among caught failures. The sensor limits were tuned on tasks 0--3, so tasks 4--6 are the fair test. M1 was trained on other episodes of all ten tasks.}\label{tab:alarms}
+\begin{tabular}{@{}l ccc ccc@{}}
+\toprule
+& \multicolumn{3}{c}{Tasks 0--3} & \multicolumn{3}{c}{Tasks 4--6}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Monitor & Caught & False & Step & Caught & False & Step\\
+\midrule
+Sensor rules & 80/84 & 28/116 & 183 & 62/69 & 8/81 & 315\\
+M1, $\thigh$ & 46/84 & 8/116 & 264 & 47/69 & 0/81 & 290\\
+M1, $\tlow$ & 69/84 & 39/116 & 134 & 64/69 & 12/81 & 250\\
+Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 172 & 66/69 & 8/81 & 294\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{fig_alarms.pdf}
+\caption{Share of failed open-loop episodes in which each monitor has raised an alarm by a given step. The labels also give the false alarms: successful episodes with an alarm.}\label{fig:alarms}
+\end{figure}
+
+\textbf{Calibration holds on our episodes.} Over tasks 0--6, $\thigh$ raised an alarm in 8 of 197 successful episodes (4\%, target 5\%) and $\tlow$ in 51 (26\%, target 30\%), although both were set on SAFE's rollouts.
+
+\textbf{The rules catch more, M1 is more precise} (Table~\ref{tab:alarms}, Figure~\ref{fig:alarms}). On tasks 4--6 the rules caught 62 of 69 failures and M1 at $\thigh$ caught 47, but M1 had no false alarm. Adding M1 to the rules caught 4 more failures at no extra false alarm. On tasks 0--3 the same addition caught 4 more failures for 5 more false alarms.
+
+\textbf{Is M1 better than checking whether the arm stopped?} We lowered M1's threshold until it had as many false alarms as this one-line check. The result depends on the tasks:
+\begin{itemize}
+\item Tasks 0--3: the check wins, with 71 of 84 failures against 61.
+\item Tasks 4--6: M1 caught 61 of 69 and the check 59. M1's median alarm came 113 steps earlier for probe \emph{a} and 80 for probe \emph{b}.
+\end{itemize}
+The threshold was matched on the test episodes themselves, so this compares the signals and is not a deployable setting.
+
+\begin{table}[t]\centering\small
+\caption{ROC-AUC of M1's peak score up to a given step. \emph{Running}: only episodes that have not ended by then.}\label{tab:auc}
+\begin{tabular}{@{}ll ccc cc@{}}
+\toprule
+& & \multicolumn{3}{c}{All episodes} & \multicolumn{2}{c}{Running}\\
+\cmidrule(lr){3-5}\cmidrule(l){6-7}
+Test episodes & Probe & 130 & 260 & 520 & 130 & 260\\
+\midrule
+SAFE's rollouts, tasks 0--9 & a & 0.709 & 0.806 & 0.917 & 0.709 & 0.753\\
+ & b & 0.696 & 0.786 & 0.867 & 0.696 & 0.727\\
+Ours, tasks 0--3 & a & 0.651 & 0.753 & 0.837 & 0.651 & 0.755\\
+ & b & 0.660 & 0.782 & 0.836 & 0.660 & 0.744\\
+Ours, tasks 4--6 & a & 0.774 & 0.893 & 0.982 & 0.774 & 0.719\\
+ & b & 0.686 & 0.835 & 0.949 & 0.686 & 0.725\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Part of M1's accuracy is episode length.} Successful episodes end early, so failed ones are longer and have more time to reach a high peak. Table~\ref{tab:auc} therefore also ranks only the episodes still running. At step 260 the ROC-AUC there is 0.72--0.76, well below the 0.84--0.98 over whole episodes. M1 does carry a signal, but the usual number overstates it.
+
+\textbf{Weak spots.} On SAFE's rollouts the ROC-AUC differs widely between tasks, from 0.68 (probe \emph{b}, task 3) to 1.00 (both probes, task 4). Task 8 is weak for both, with 0.74 and 0.73. At $\tlow$, M1 also alarmed within the first 5 steps in 24 of the 200 episodes of tasks 0--3, all on tasks 2 and 3 and 7 of them successful. Nothing can have failed by then, so the probe partly reacts to the task or the scene. At $\thigh$ no alarm came in the first 60 steps.
+
+\textbf{Cost.} M1 takes about 0.3\,ms per step, against 127\,ms for one OpenVLA step in our pilot.
+
+\textbf{A longer buffer gives the rewind somewhere to go.} With 100 steps of memory, 15 of the 93 M1 alarms in failed episodes had no safe pose at least 5\,cm away. With 150 it is 8. For the stall rule it fell from 46 of 103 to 21.
+
+\subsection{Experiment 2: the vision-language model (Berkay)}\label{sec:m2}
+On 377 windows from tasks 7--9, zero-shot M2 had a ROC-AUC of 0.19 and called 90\% of the normal windows failures. Three other prompts did not fix this. An AUC below 0.5 means that it was more suspicious of normal windows than of failures. We therefore did not use M2 as a trigger. \pending{Berkay: table per failure mode, latency, and the check that the images were right.}
+
+\subsection{Experiment 3: closed-loop recovery (Metin)}
+\begin{table}[t]\centering\small
+\caption{Closed-loop success, seed 7. Differences are paired with open loop. $p$: exact McNemar test. \pending{Interim: tasks 4--9 are missing.}}\label{tab:closed}
+\begin{tabular}{@{}l ccc c@{}}
+\toprule
+& \multicolumn{3}{c}{Tasks 0--3 (200 episodes)} & Tasks 0--9\\
+\cmidrule(lr){2-4}\cmidrule(l){5-5}
+Configuration & Success & Difference & $p$ & \\
+\midrule
+Open loop & 58.0\% & & & \pending{}\\
+Backtrack & \pending{} & \pending{} & \pending{} & \pending{}\\
+Full, always rewind & 62.0\% & +4.0 & 0.28 & \pending{}\\
+Full & 62.5\% & +4.5 & 0.19 & \pending{}\\
+Oracle & \pending{} & \pending{} & \pending{} & \pending{}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Recovery helps a little at best.} On tasks 0--3 both versions gained about 4 points over open loop (Table~\ref{tab:closed}), which 200 episodes cannot tell from chance.
+
+\textbf{The failure mode made no difference.} \emph{Full} and \emph{always rewind} differ by +0.5 points (95\% interval $-4$ to $+5$), with 11 episodes won and 10 lost ($p=1.0$). They can only differ after a missed grasp, and those were rarely recovered either way: of the episodes whose first recovery followed one, 3 of 19 succeeded with re-approach and 2 of 16 with rewind.
+
+\textbf{One task does not repeat exactly.} On task 2 (the stove), the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. In the episodes we compared on tasks 0, 1 and 3, runs were identical up to the first recovery. The paired test stays valid, but small effects are harder to see.
+
+\pending{Tasks 4--9, oracle and backtrack, share of the oracle's gain, recoveries per episode. Figure from \texttt{rollouts/stats.py}.}
+
+\section{Discussion}
+\textbf{RQ1.} For this policy, simple sensor rules were the best single trigger. They need no training and name the two common failures. Their limits: they cannot see an arm that keeps moving, they react late, and they were tuned on four of our tasks. M1 fills part of that gap at almost no cost, and combining the two is the natural next system.
+
+\textbf{RQ2.} \pending{Final answer after tasks 4--9.} So far there is no sign of the 5-point gain we aimed for. The open-loop data suggested this early: most failures are stalls, and a stall gets a rewind in both systems.
+
+\textbf{Limitations.} One policy, one benchmark in simulation and one seed. The policy still fails after most recoveries of a missed grasp, so better detection alone would not fix those. M2 was tested only zero-shot, so our result does not speak against fine-tuned VLM monitors such as AHA~\cite{aha}.
+
+\section{Conclusion}
+\pending{Write after the final numbers.}
+
+\section{Individual Contributions}
+\pending{Each of us: check and correct your own row.}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}L@{}}
+\toprule
+Burak Emre Polat & M1 (training, calibration, evaluation), the rewind primitives, comparison of M1 with the sensor rules, closed-loop runs on tasks 4--6, report\\
+Berkay Türk & M2 and its evaluation, the idea of the sensor rules, sub-goal prompt test, statistics, runs on tasks 7--9, slides\\
+Metin Furkan Amarat & Recovery controller, rollout pipeline, failure rules and oracle, sensor rules, open-loop runs on tasks 0--6, closed-loop runs on tasks 0--3, video\\
+\bottomrule
+\end{tabularx}}
+
+\textbf{Code.} \url{https://github.com/Bur8300/WALLAH-E}
+
+{\small
+\begin{thebibliography}{16}
+\setlength{\itemsep}{2pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{openvla} M.~J. Kim, K.~Pertsch, S.~Karamcheti, T.~Xiao, A.~Balakrishna, S.~Nair, R.~Rafailov, E.~Foster, G.~Lam, P.~Sanketi, Q.~Vuong, T.~Kollar, B.~Burchfiel, R.~Tedrake, D.~Sadigh, S.~Levine, P.~Liang, and C.~Finn, ``OpenVLA: An open-source vision-language-action model,'' in \emph{Proc. Conf. Robot Learning (CoRL)}, PMLR vol.~270, 2024.
+
+\bibitem{libero} B.~Liu, Y.~Zhu, C.~Gao, Y.~Feng, Q.~Liu, Y.~Zhu, and P.~Stone, ``LIBERO: Benchmarking knowledge transfer for lifelong robot learning,'' in \emph{Proc. NeurIPS Datasets and Benchmarks Track}, 2023.
+
+\bibitem{safe} Q.~Gu, Y.~Ju, S.~Sun, I.~Gilitschenski, H.~Nishimura, M.~Itkina, and F.~Shkurti, ``SAFE: Multitask failure detection for vision-language-action models,'' in \emph{Proc. Advances in Neural Information Processing Systems (NeurIPS)}, 2025. arXiv:2506.09937.
+
+\bibitem{aha} J.~Duan, W.~Pumacay, N.~Kumar, Y.~R. Wang, S.~Tian, W.~Yuan, R.~Krishna, D.~Fox, A.~Mandlekar, and Y.~Guo, ``AHA: A vision-language-model for detecting and reasoning over failures in robotic manipulation,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2025.
+
+\bibitem{backtrack} T.~Landeg and T.~Tambe, ``If at first you don't succeed, backtrack: Lightweight recovery for frozen VLAs,'' arXiv:2610.32941, 2026.
+
+\bibitem{cam} E.~Zhou, Q.~Su, C.~Chi, Z.~Zhang, Z.~Wang, T.~Huang, L.~Sheng, and H.~Wang, ``Code-as-Monitor: Constraint-aware visual programming for reactive and proactive robotic failure detection,'' in \emph{Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)}, 2025, pp.~6919--6929.
+
+\bibitem{rescue} D.~Ahmedt-Aristizabal, A.~Khamis, M.~A. Armin, and L.~Petersson, ``RESCUE: Is this alarm worth acting on? Counterfactual evaluation of VLA runtime monitors,'' arXiv:2610.13516, 2026.
+
+\bibitem{qwen3vl} Qwen Team, ``Qwen3-VL technical report,'' arXiv:2511.21631, 2025.
+
+\bibitem{lora} E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen, ``LoRA: Low-rank adaptation of large language models,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2022.
+
+\end{thebibliography}
+}
+\end{document}
