@@ -49,7 +49,7 @@ Our primary reference is SAFE~\cite{safe}, which trains a small detector on a VL
 \item Most failures are of two kinds: the arm stops, or the gripper closes on nothing. Two rules on the robot's own sensors detect both.
 \item The learned probe is complementary. On unseen tasks it caught 4 failures that the rules missed, at no extra false alarm.
 \item A zero-shot 4B VLM could not tell failures from normal steps in our setting.
-\item Recovery helps a little at best, and the failure mode has not mattered yet. \pending{Confirm with tasks 7--9.}
+\item Recovery has not raised success significantly so far, and we could not show that the failure mode matters. \pending{Confirm with tasks 7--9.}
 \end{itemize}
 
 \section{Related Work}
@@ -57,7 +57,7 @@ Our primary reference is SAFE~\cite{safe}, which trains a small detector on a VL
 
 \section{Method}
 \subsection{Setup}
-We use the OpenVLA-7B LIBERO-10 checkpoint~\cite{openvla} with greedy decoding on the ten tasks of LIBERO-Long~\cite{libero}, with 50 fixed initial states per task, seed 7, and at most 520 steps. All configurations start from the same states, so they can be compared in pairs. All runs use the same GPU type (NVIDIA A100, 80\,GB), since rendering differences can change the policy's actions.
+We use the OpenVLA-7B LIBERO-10 checkpoint~\cite{openvla} with greedy decoding on the ten tasks of LIBERO-Long~\cite{libero}, with 50 fixed initial states per task, seed 7, and at most 520 steps. All configurations start from the same states, so they can be compared in pairs. Runs used NVIDIA A100 GPUs with 40 or 80\,GB of memory on Google Colab, which does not let us choose the individual machine. Machines can differ in ways that change the policy's actions (see Limitations).
 
 \subsection{Monitors}
 \textbf{M1, a probe on hidden states.} At each step we average OpenVLA's last-layer state (4096 values) over the seven action tokens, reduce it to 64 principal components, and score it with a small MLP. Scores are smoothed over about 10 steps. As in SAFE, every step carries the outcome of its episode as its label, and the classes are balanced. This is not SAFE's own model: an LSTM on the full features, as in SAFE, overfitted in our cross-validation.
@@ -202,11 +202,11 @@ Oracle & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pendi
 \end{tabular}
 \end{table}
 
-\textbf{Recovery helps a little at best.} Both versions gained about 4 points over open loop on tasks 0--3 and 2 to 3 points on tasks 4--6 (Table~\ref{tab:closed}). On tasks 0--6 together, \emph{full} went from 197 to 210 of 350 episodes: +3.7 points (95\% interval 0.0 to +7.4), 29 won and 16 lost, $p=0.07$. \emph{Always rewind} gained 3.1 points ($p=0.15$). Part of this is noise: 6 of the 29 won episodes had no recovery at all, all of them on task 2, which does not repeat exactly (see below). Without task 2 the gain of \emph{full} is +3.0 points ($p=0.14$). On tasks 4--6, \emph{full} intervened in 70 of 150 episodes. The other 80 ended exactly as in open loop. Of the 70, 8 succeeded in open loop and 12 with recovery: 6 were won and 2 lost. Both lost episodes had been on their way to success when a false stall alarm triggered a rewind.
+\textbf{No significant gain from recovery so far.} Both versions gained about 4 points over open loop on tasks 0--3 (95\% intervals $-1.5$ to $+10.5$ for \emph{full} and $-2.5$ to $+10.5$ for \emph{always rewind}) and 2 to 3 points on tasks 4--6 (Table~\ref{tab:closed}). On tasks 0--6 together, \emph{full} went from 197 to 210 of 350 episodes: +3.7 points (95\% interval 0.0 to +7.4), 29 won and 16 lost, $p=0.07$. \emph{Always rewind} gained 3.1 points ($p=0.15$). Part of this is noise: 6 of the 29 won episodes had no recovery at all, all of them on task 2, which does not repeat exactly (see below). Without task 2 the gain of \emph{full} is +3.0 points ($p=0.14$). On tasks 4--6, \emph{full} intervened in 70 of 150 episodes. The other 80 ended exactly as in open loop. Of the 70, 8 succeeded in open loop and 12 with recovery: 6 were won and 2 lost. Both lost episodes had been on their way to success when a false stall alarm triggered a rewind.
 
-\textbf{The failure mode made no difference.} On tasks 0--6, \emph{full} solved 210 of 350 episodes and \emph{always rewind} 208. This is a difference of +0.6 points, with 14 episodes won and 12 lost ($p=0.85$). It was +0.5 on tasks 0--3 and +0.7 on tasks 4--6. The two can only differ after a missed grasp, and those were rarely recovered either way: of the episodes whose first recovery followed one, 6 of 42 succeeded with re-approach and 4 of 39 with rewind.
+\textbf{We could not show that the failure mode matters.} On tasks 0--6, \emph{full} solved 210 of 350 episodes and \emph{always rewind} 208. This is a difference of +0.6 points, with 14 episodes won and 12 lost ($p=0.85$). It was +0.5 on tasks 0--3 (95\% interval $-4$ to $+5$) and +0.7 on tasks 4--6. By design the two can only differ after a missed grasp, so this test has little power. On tasks 0--3, 14 of the 21 episodes with different outcomes had no missed-grasp recovery in either run. All 14 are on task 2, which does not repeat exactly (see below). In the 32 episodes on tasks 0--3 with such a recovery in at least one run, \emph{full} won 4 and lost 3. Missed grasps were rarely recovered either way: on tasks 0--6, of the episodes whose first recovery followed one, 6 of 42 succeeded with re-approach and 4 of 39 with rewind.
 
-\textbf{One task does not repeat exactly.} On task 2 (the stove), the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. In the episodes we compared on tasks 0, 1 and 3, runs were identical up to the first recovery. The paired test stays valid, but small effects are harder to see.
+\textbf{One task does not repeat exactly.} On task 2 (the stove), the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. On tasks 0, 1 and 3, all 150 episodes of both \emph{full} and \emph{always rewind} were identical to open loop up to the first recovery. For the oracle this holds for 127 of 150; the other 23 are discussed under Limitations. The paired test stays valid, but small effects are harder to see.
 
 \pending{Tasks 7--9, oracle and backtrack, share of the oracle's gain, recoveries per episode. Figure from \texttt{rollouts/stats.py}.}
 
@@ -215,7 +215,7 @@ Oracle & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pendi
 
 \textbf{RQ2.} \pending{Final answer after tasks 7--9.} So far there is no sign of the 5-point gain we aimed for. The open-loop data suggested this early: most failures are stalls, and a stall gets a rewind in both systems.
 
-\textbf{Limitations.} One policy, one benchmark in simulation and one seed. The policy still fails after most recoveries of a missed grasp, so better detection alone would not fix those. M2 was tested only zero-shot, so our result does not speak against fine-tuned VLM monitors such as AHA~\cite{aha}.
+\textbf{Limitations.} One policy, one benchmark in simulation and one seed. A100 machines also differed in more than memory size: 23 oracle episodes (task 3, initial states 27--49), run on an 80\,GB A100, departed from open loop before any recovery, 15 of them at the very first action. Other runs on 40 and 80\,GB A100s matched open loop exactly on the same task. We did not check later runs for such differences. We did not find the cause. Since we could not choose among machines, we kept these episodes and treat the difference as noise that we did not control. It makes the oracle's paired comparison less precise. The policy still fails after most recoveries of a missed grasp, so better detection alone would not fix those. M2 was tested only zero-shot, so our result does not speak against fine-tuned VLM monitors such as AHA~\cite{aha}.
 
 \section{Conclusion}
 \pending{Write after the final numbers.}
