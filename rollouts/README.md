@@ -68,4 +68,14 @@ GPU) plus an `.npz` with one row per step:
 | `score` | (T,) | Closed loop only: the monitor's score, NaN while recovery drove the arm |
 | `recovering`, `sub_prompt` | (T,) | Closed loop only: recovery chose the action; the policy had a sub-goal prompt |
 
+**Results:** `rollouts/stats.py` gives success rates with 95% bootstrap intervals, exact McNemar tests, recovery counts and
+three figures. It needs no GPU, and works on unfinished runs: every comparison uses only the episodes both sides have.
+
+```bash
+python -m rollouts.stats --out /content/drive/MyDrive/wallah-e <other folders> --save /content/drive/MyDrive/wallah-e-stats
+```
+
+- Give the folder of everyone whose runs should count. The same episode in two folders is an error.
+- Read the `CHECK` lines at the end: missing episodes, mixed code versions, different settings, or another GPU than open loop.
+
 Tests (no GPU): `uv run --no-project --python 3.10 --with numpy --with pytest python -m pytest rollouts`
