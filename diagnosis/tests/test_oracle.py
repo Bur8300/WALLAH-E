@@ -76,17 +76,21 @@ def test_a_contact_flicker_does_not_cancel_a_wrong_object():
 
 
 BOWL = "put the black bowl in the bottom drawer of the cabinet and close it"
-SOUP = "put both the alphabet soup and the tomato sauce in the basket"
+CHEESE = "put both the cream cheese box and the butter in the basket"
 
 
 @pytest.mark.parametrize("instruction, done, prompt", [
-    (SOUP, [False, False], "pick up the alphabet soup and put it in the basket"),
-    (SOUP, [True, False], "pick up the tomato sauce and put it in the basket"),
-    (SOUP, [True, True], None),
-    # LIBERO lists the drawer first here, but the bowl has to go in before it closes.
-    (BOWL, [False, False], "put the black bowl in the bottom drawer of the cabinet"),
-    (BOWL, [False, True], "close the bottom drawer of the cabinet"),
+    (CHEESE, [False, False], "pick up the cream cheese box and put it in the basket"),
+    (CHEESE, [True, False], None),  # OpenVLA did not follow the prompt for the butter
+    (CHEESE, [True, True], None),
     ("put both moka pots on the stove", [False, False, True], None),
 ])
 def test_the_sub_goal_comes_from_the_true_goal_state(instruction, done, prompt):
     assert true_sub_instruction(instruction, lambda: done)("wrong_placement", None) == prompt
+
+
+@pytest.mark.parametrize("done, index", [([False, False], 0), ([False, True], 1), ([True, True], None)])
+def test_the_bowl_goes_in_before_the_drawer_closes(monkeypatch, done, index):
+    # LIBERO lists the drawer first.
+    monkeypatch.setattr("diagnosis.oracle.sub_prompt", lambda instruction, i: i)
+    assert true_sub_instruction(BOWL, lambda: done)("wrong_placement", None) == index

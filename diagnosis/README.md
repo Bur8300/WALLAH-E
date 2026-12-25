@@ -33,7 +33,7 @@ whether `choice` varies. Then repeat with `--workers 4 --inits 2-5` and watch `n
 - **One server for all workers.** It answers one request at a time, on port 8765 (`M2_URL` overrides the address).
 - **If the server is down, slow or failing, the worker crashes** instead of reading that as "no failure". Restart the server and rerun to resume.
 - **`--stand-ins` no longer fakes M2**, since the module exists. `--config full_vlm --stand-ins` needs the server too.
-- **Frozen once closed-loop runs start:** the model, both prompts and `SUB_GOALS`. Runs do not detect changes here.
+- **Frozen once closed-loop runs start:** the model, both prompts, `SUB_GOALS` and `FOLLOWED`. Runs do not detect changes here.
 
 **Log:** `calls.jsonl` in the log folder, one row per call. The first 20 grids of each start are saved in `grids/`.
 If a write fails, M2 still answers and the row goes to the server output instead (`LOG FAILED` in `/content/m2.log`).
@@ -48,8 +48,9 @@ If a write fails, M2 still answers and the row goes to the server output instead
 
 For offline evaluation use `diagnosis.client.query(frames, instruction)`, which returns the probability as well as the mode.
 
-**Re-prompting:** M2 picks the unfinished sub-goal, and `SUB_GOALS` gives the prompt. Tasks 5 (one
-sub-goal) and 8 (two identical ones) keep the task prompt.
+**Re-prompting:** M2 picks the unfinished sub-goal, and `SUB_GOALS` gives the prompt, but only for the four
+sub-goals in `FOLLOWED`: the first ones of tasks 1, 2, 4 and 6. OpenVLA reached the others within 150 steps
+in fewer than 5 of 10 episodes, so they keep the task prompt. So do tasks 5 (one sub-goal) and 8 (two identical ones).
 
 Tests (no GPU): `uv run --no-project --python 3.10 --with numpy --with pytest python -m pytest diagnosis`
 

@@ -1,6 +1,6 @@
 """Monitor that knows the true failure and its mode, in place of M1 and M2."""
 from diagnosis.labeler import FailureDetector
-from diagnosis.reprompt import SUB_GOALS
+from diagnosis.reprompt import SUB_GOALS, sub_prompt
 
 SAFE, FAILING = 0.0, 1.0
 TAU_LOW = 0.5  # for a rewind that looks for steps scored as safe
@@ -61,5 +61,6 @@ def true_sub_instruction(instruction, goals_done):
 
     def sub_instruction(mode, obs):
         done = goals_done()
-        return next((prompt for i, (_, prompt) in zip(index, goals) if not done[i]), None)
+        unfinished = next((g for g, i in zip(range(len(goals)), index) if not done[i]), None)
+        return None if unfinished is None else sub_prompt(instruction, unfinished)
     return sub_instruction

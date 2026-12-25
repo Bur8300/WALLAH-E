@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from diagnosis import client, server
-from diagnosis.reprompt import SUB_GOALS, make_sub_instruction
+from diagnosis.reprompt import FOLLOWED, SUB_GOALS, make_sub_instruction
 from rollouts.configs import MODES
 
 CHOICES = [client.NO_FAILURE, *client.MODES]
@@ -145,11 +145,12 @@ def test_the_server_refuses_to_log_to_an_unmounted_drive(monkeypatch):
 
 
 @pytest.mark.parametrize("task", SUB_GOALS)
-def test_every_task_gives_the_prompt_of_the_chosen_sub_goal(m2, task):
+def test_every_task_gives_the_prompt_of_the_chosen_sub_goal_if_it_is_followed(m2, task):
     sub_instruction = make_sub_instruction(task)
-    for letter, (_, prompt) in zip("AB", SUB_GOALS[task]):
-        m2.raw = letter
-        assert sub_instruction("wrong_object", frame()) == prompt  # frame() has images only
+    for i, (_, prompt) in enumerate(SUB_GOALS[task]):
+        m2.raw = "AB"[i]
+        expected = prompt if (task, i) in FOLLOWED else None
+        assert sub_instruction("wrong_object", frame()) == expected  # frame() has images only
     if not SUB_GOALS[task]:
         assert sub_instruction("wrong_object", frame()) is None and m2.seen == []
 
@@ -157,6 +158,10 @@ def test_every_task_gives_the_prompt_of_the_chosen_sub_goal(m2, task):
 def test_an_unreadable_sub_goal_keeps_the_task_prompt(m2):
     m2.raw = "both"
     assert make_sub_instruction(TASK)("wrong_placement", frame()) is None
+
+
+def test_followed_only_names_existing_sub_goals():
+    assert all(index < len(SUB_GOALS[instruction]) for instruction, index in FOLLOWED)
 
 
 def test_there_are_ten_tasks_and_an_unknown_one_is_an_error():

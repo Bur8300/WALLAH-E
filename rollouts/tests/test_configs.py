@@ -158,16 +158,16 @@ def test_baselines_refuse_stall_prompt(name):
 def test_the_oracle_prompts_the_true_unfinished_goal_after_a_stall(monkeypatch):
     still = Facts(np.zeros(3), False, {"soup": np.zeros(3)}, frozenset(), {"soup": True}, goals_done=1)
     monkeypatch.setattr(configs, "read_facts", lambda env, gripper: still)
-    monkeypatch.setattr(configs, "goals_done", lambda env: [True, False])
+    monkeypatch.setattr(configs, "goals_done", lambda env: [False, True])
     seen = []
     parts = configs.load_parts("oracle", stand_ins=True, stall_prompt=True)
-    task = "put both the alphabet soup and the tomato sauce in the basket"
+    task = "put both the cream cheese box and the butter in the basket"
     policy = configs.make_policy(parts, lambda obs, instruction: seen.append(instruction) or vla(obs, instruction),
                                  task, Episode("oracle", 7, 0, 0), every=100)
     sim = Sim()
     for _ in range(200):
         sim.step(policy(sim.obs())[0])
-    assert policy.events[0]["prompt"] == "pick up the tomato sauce and put it in the basket"
+    assert policy.events[0]["prompt"] == "pick up the cream cheese box and put it in the basket"
     assert policy.events[0]["prompt"] in seen
 
 

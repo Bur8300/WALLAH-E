@@ -36,6 +36,20 @@ SUB_GOALS = {
         ("the microwave door is closed", "close the microwave")],
 }
 
+# The sub-goals (instruction, index) whose prompt OpenVLA followed in the prompt test: reached
+# within 150 steps in at least 5 of 10 episodes. For all others the task prompt stays.
+FOLLOWED = {
+    ("put both the cream cheese box and the butter in the basket", 0),
+    ("turn on the stove and put the moka pot on it", 0),
+    ("put the white mug on the left plate and put the yellow and white mug on the right plate", 0),
+    ("put the white mug on the plate and put the chocolate pudding to the right of the plate", 0),
+}
+
+
+def sub_prompt(instruction, index):
+    """The prompt for one sub-goal, or None to keep the task prompt."""
+    return SUB_GOALS[instruction][index][1] if (instruction, index) in FOLLOWED else None
+
 
 def make_sub_instruction(instruction):
     goals = SUB_GOALS[instruction]  # an unknown task is an error, not a silent None
@@ -54,5 +68,5 @@ def make_sub_instruction(instruction):
         # Only the images: obs also holds true object positions, which we must not use.
         r = ask(make_grid([{k: obs[k] for k in CAMERAS}]), prompt, letters,
                 kind="sub_goal", instruction=instruction, mode=mode)
-        return goals[letters.index(r["choice"])][1] if r["choice"] else None
+        return sub_prompt(instruction, letters.index(r["choice"])) if r["choice"] else None
     return sub_instruction
