@@ -43,7 +43,7 @@ Module paths are in `SOURCES` in `configs.py`.
   zero-shot VLM in `full`, which could not tell failures from normal steps.
 - **`--stall-prompt`** (`full`, `full_m1`, `full_vlm` and `oracle` only; all but `oracle` need the M2 server for it): after rewinding from a stall, continue with the
   sub-goal prompt for 150 steps. Saved to `<config>_stall_prompt/`, so both versions can be compared.
-  Tasks 5 and 8 have no sub-goal prompts and only rewind.
+  Only the first sub-goals of tasks 1, 2, 4 and 6 have a prompt that OpenVLA follows. Otherwise the task prompt stays.
 - **`--always-rewind`** (`full`, `full_m1` and `oracle` only): the same detection, timing and limits, but every recovery is a rewind that
   is not told the failure mode. Saved to `<config>_always_rewind/`. Against the plain `oracle`, this shows what choosing
   the recovery by failure mode adds, without the mistakes of M1 and M2.
