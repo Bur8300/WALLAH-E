@@ -12,14 +12,14 @@ import matplotlib.pyplot as plt
 HERE = Path(__file__).parent
 MONITORS = [("sensor", "Sensors", "#257de0"), ("m1_low", r"M1, $\tau_{low}$", "#f47230"),
             ("m1_high", r"M1, $\tau_{high}$", "#00b894")]
-LABEL_AT = {"0-3": {"sensor": 96, "m1_low": 80, "m1_high": 53}, "4-6": {"sensor": 83, "m1_low": 98, "m1_high": 66}}
+LABEL_AT = {"0-3": {"sensor": 96, "m1_low": 80, "m1_high": 53}, "4-9": {"sensor": 95, "m1_low": 80, "m1_high": 62}}
 
-episodes = json.loads((HERE / "alarms_tasks0-6.json").read_text())
+episodes = json.loads((HERE / "alarms_tasks0-9.json").read_text())
 plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.edgecolor": "#999999",
                      "text.color": "#191919", "axes.labelcolor": "#444444", "xtick.color": "#444444",
                      "ytick.color": "#444444", "pdf.fonttype": 42})
 fig, axes = plt.subplots(1, 2, figsize=(7, 2.5), sharey=True)
-for ax, (name, tasks) in zip(axes, {"0-3": range(4), "4-6": range(4, 7)}.items()):
+for ax, (name, tasks) in zip(axes, {"0-3": range(4), "4-9": range(4, 10)}.items()):
     rows = [e for e in episodes if e["task"] in tasks]
     failed = [e for e in rows if not e["success"]]
     ok = [e for e in rows if e["success"]]

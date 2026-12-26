@@ -32,7 +32,7 @@ Berkay Türk, Burak Emre Polat, Metin Furkan Amarat \quad 28.12.2026
 \end{center}
 
 \begin{abstract}\noindent
-OpenVLA solves only 56\% of our LIBERO-Long episodes. We ask how to detect its failures at runtime without retraining it, and whether choosing the recovery by failure mode beats a plain rewind. We compare a probe on the policy's hidden states (M1, after SAFE), a zero-shot vision-language model (M2), and two rules on the robot's own sensors. M2 did not work: it raised false alarms on 90\% of normal windows. The sensor rules caught 62 of 69 failures on tasks not used for tuning them, with alarms in 8 of 81 successful episodes. M1 at its strict threshold caught fewer, 47 of 69, but with no false alarm there. In closed loop on tasks 0--6, recovery raised success from 56.3\% to 60.0\%, which is not statistically significant ($p=0.07$). Choosing the recovery by failure mode made no measurable difference (+0.6 points, $p=0.85$). \pending{Update with tasks 7--9.}
+OpenVLA solves only 52\% of our LIBERO-Long episodes. We ask how to detect its failures at runtime without retraining it, and whether choosing the recovery by failure mode beats a plain rewind. We compare a probe on the policy's hidden states (M1, after SAFE), a zero-shot vision-language model (M2), and two rules on the robot's own sensors. M2 did not work: it raised false alarms on 90\% of normal windows. The sensor rules caught 135 of 154 failures on tasks not used for tuning them, with alarms in 15 of 146 successful episodes. M1 at its strict threshold caught fewer, 96 of 154, with 6 false alarms. In closed loop on tasks 0--6, recovery raised success from 56.3\% to 60.0\%, which is not statistically significant ($p=0.07$). Choosing the recovery by failure mode made no measurable difference (+0.6 points, $p=0.85$). \pending{Update with tasks 7--9.}
 \end{abstract}
 
 \section{Introduction}
@@ -47,7 +47,7 @@ Our primary reference is SAFE~\cite{safe}, which trains a small detector on a VL
 \textbf{What we found so far.}
 \begin{itemize}
 \item Most failures are of two kinds: the arm stops, or the gripper closes on nothing. Two rules on the robot's own sensors detect both.
-\item The learned probe is complementary. On unseen tasks it caught 4 failures that the rules missed, at no extra false alarm.
+\item The learned probe is complementary. On the six tasks not used for tuning the rules, it caught 11 of the 19 failures that they missed, for 5 more false alarms.
 \item A zero-shot 4B VLM could not tell failures from normal steps in our setting.
 \item Recovery has not raised success significantly so far, and we could not show that the failure mode matters. \pending{Confirm with tasks 7--9.}
 \end{itemize}
@@ -113,28 +113,28 @@ Sensor limits and labeling rules were tuned on open-loop tasks 0--3. The buffer 
 \caption{Open-loop success out of 50 episodes per task, seed 7.}\label{tab:open}
 \begin{tabular}{@{}lccccccccccc@{}}
 \toprule
-Task & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 0--6\\
+Task & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 0--9\\
 \midrule
-Successes & 30 & 36 & 26 & 24 & 17 & 40 & 24 & 31 & 13 & 21 & 197/350\\
-Rate & 60\% & 72\% & 52\% & 48\% & 34\% & 80\% & 48\% & 62\% & 26\% & 42\% & 56.3\%\\
+Successes & 30 & 36 & 26 & 24 & 17 & 40 & 24 & 31 & 13 & 21 & 262/500\\
+Rate & 60\% & 72\% & 52\% & 48\% & 34\% & 80\% & 48\% & 62\% & 26\% & 42\% & 52.4\%\\
 \bottomrule
 \end{tabular}
 \end{table}
-Table~\ref{tab:open} gives 56.3\% on tasks 0--6, in line with the 53.7\% reported for all ten tasks. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. On tasks 7--9, 41 of 85 failures begin with a stall, 30 with a missed grasp and 3 with a wrong placement; 11 have no label. \pending{Labels for tasks 4--6.}
+Table~\ref{tab:open} gives 52.4\% over all ten tasks, close to the reported 53.7\%~\cite{openvla}. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. On tasks 7--9, 41 of 85 failures begin with a stall, 30 with a missed grasp and 3 with a wrong placement; 11 have no label. \pending{Labels for tasks 4--6.}
 
 \subsection{Experiment 1: M1 and the sensor rules (Burak)}
 \begin{table}[t]\centering\small
-\caption{First alarm per open-loop episode. \emph{Caught}: failed episodes with an alarm. \emph{False}: successful episodes with an alarm. \emph{Step}: median first alarm among caught failures. The sensor limits were tuned on tasks 0--3, so tasks 4--6 are the fair test. M1 was trained on other episodes of all ten tasks.}\label{tab:alarms}
+\caption{First alarm per open-loop episode. \emph{Caught}: failed episodes with an alarm. \emph{False}: successful episodes with an alarm. \emph{Step}: median first alarm among caught failures. The sensor limits were tuned on tasks 0--3, so tasks 4--9 are the fair test for them. M1 was trained on other episodes of all ten tasks.}\label{tab:alarms}
 \begin{tabular}{@{}l ccc ccc@{}}
 \toprule
-& \multicolumn{3}{c}{Tasks 0--3} & \multicolumn{3}{c}{Tasks 4--6}\\
+& \multicolumn{3}{c}{Tasks 0--3} & \multicolumn{3}{c}{Tasks 4--9}\\
 \cmidrule(lr){2-4}\cmidrule(l){5-7}
 Monitor & Caught & False & Step & Caught & False & Step\\
 \midrule
-Sensor rules & 80/84 & 28/116 & 183 & 62/69 & 8/81 & 315\\
-M1, $\thigh$ & 46/84 & 8/116 & 264 & 47/69 & 0/81 & 290\\
-M1, $\tlow$ & 69/84 & 39/116 & 134 & 64/69 & 12/81 & 250\\
-Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 172 & 66/69 & 8/81 & 294\\
+Sensor rules & 80/84 & 28/116 & 183 & 135/154 & 15/146 & 271\\
+M1, $\thigh$ & 46/84 & 8/116 & 264 & 96/154 & 6/146 & 250\\
+M1, $\tlow$ & 69/84 & 39/116 & 134 & 132/154 & 36/146 & 144\\
+Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 172 & 146/154 & 20/146 & 217\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -144,14 +144,15 @@ Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 172 & 66/69 & 8/81 & 294\\
 \caption{Share of failed open-loop episodes in which each monitor has raised an alarm by a given step. The labels also give the false alarms: successful episodes with an alarm.}\label{fig:alarms}
 \end{figure}
 
-\textbf{Calibration holds on our episodes.} Over tasks 0--6, $\thigh$ raised an alarm in 8 of 197 successful episodes (4\%, target 5\%) and $\tlow$ in 51 (26\%, target 30\%), although both were set on SAFE's rollouts.
+\textbf{Calibration holds on our episodes.} Over all ten tasks, $\thigh$ raised an alarm in 14 of 262 successful episodes (5\%, target 5\%) and $\tlow$ in 75 (29\%, target 30\%), although both were set on SAFE's rollouts.
 
-\textbf{The rules catch more, M1 is more precise} (Table~\ref{tab:alarms}, Figure~\ref{fig:alarms}). On tasks 4--6 the rules caught 62 of 69 failures and M1 at $\thigh$ caught 47, but M1 had no false alarm. Adding M1 to the rules caught 4 more failures at no extra false alarm. On tasks 0--3 the same addition caught 4 more failures for 5 more false alarms.
+\textbf{The rules catch more, M1 is more precise} (Table~\ref{tab:alarms}, Figure~\ref{fig:alarms}). On tasks 4--9 the rules caught 135 of 154 failures with 15 false alarms, and M1 at $\thigh$ caught 96 with 6. Adding M1 to the rules caught 11 more failures for 5 more false alarms. On tasks 0--3 the same addition caught 4 more for 5 more. M1's precision varies by task: it had no false alarm on tasks 4--6, but 6 in 65 successful episodes on tasks 7--9.
 
 \textbf{Is M1 better than checking whether the arm stopped?} We lowered M1's threshold until it had as many false alarms as this one-line check. The result depends on the tasks:
 \begin{itemize}
 \item Tasks 0--3: the check wins, with 71 of 84 failures against 61.
 \item Tasks 4--6: M1 caught 61 of 69 and the check 59. M1's median alarm came 113 steps earlier for probe \emph{a} and 80 for probe \emph{b}.
+\item Tasks 7--9: the check wins again, with 66 of 85 failures against 52.
 \end{itemize}
 The threshold was matched on the test episodes themselves, so this compares the signals and is not a deployable setting.
 
@@ -169,17 +170,19 @@ Ours, tasks 0--3 & a & 0.651 & 0.753 & 0.837 & 0.651 & 0.755\\
  & b & 0.660 & 0.782 & 0.836 & 0.660 & 0.744\\
 Ours, tasks 4--6 & a & 0.774 & 0.893 & 0.982 & 0.774 & 0.719\\
  & b & 0.686 & 0.835 & 0.949 & 0.686 & 0.725\\
+Ours, tasks 7--9 & a & 0.745 & 0.807 & 0.871 & 0.745 & 0.768\\
+ & b & 0.756 & 0.792 & 0.853 & 0.756 & 0.753\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Part of M1's accuracy is episode length.} Successful episodes end early, so failed ones are longer and have more time to reach a high peak. Table~\ref{tab:auc} therefore also ranks only the episodes still running. At step 260 the ROC-AUC there is 0.72--0.76, well below the 0.84--0.98 over whole episodes. M1 does carry a signal, but the usual number overstates it.
+\textbf{Part of M1's accuracy is episode length.} Successful episodes end early, so failed ones are longer and have more time to reach a high peak. Table~\ref{tab:auc} therefore also ranks only the episodes still running. At step 260 the ROC-AUC there is 0.72--0.77, well below the 0.84--0.98 over whole episodes. M1 does carry a signal, but the usual number overstates it.
 
-\textbf{Weak spots.} On SAFE's rollouts the ROC-AUC differs widely between tasks, from 0.68 (probe \emph{b}, task 3) to 1.00 (both probes, task 4). Task 8 is weak for both, with 0.74 and 0.73. At $\tlow$, M1 also alarmed within the first 5 steps in 24 of the 200 episodes of tasks 0--3, all on tasks 2 and 3 and 7 of them successful. Nothing can have failed by then, so the probe partly reacts to the task or the scene. At $\thigh$ no alarm came in the first 60 steps.
+\textbf{Weak spots.} On SAFE's rollouts the ROC-AUC differs widely between tasks, from 0.68 (probe \emph{b}, task 3) to 1.00 (both probes, task 4). Task 8 is weak for both, with 0.74 and 0.73. At $\tlow$, M1 also alarmed within the first 5 steps in 36 of the 500 episodes, all on tasks 2, 3, 8 and 9, and 8 of them successful. Nothing can have failed by then, so the probe partly reacts to the task or the scene. At $\thigh$ no alarm came in the first 35 steps.
 
-\textbf{Cost.} M1 takes about 0.3\,ms per step, against 127\,ms for one OpenVLA step in our pilot.
+\textbf{Cost.} M1 takes 0.3--0.5\,ms per step, against 127\,ms for one OpenVLA step in our pilot.
 
-\textbf{A longer buffer gives the rewind somewhere to go.} With 100 steps of memory, 15 of the 93 M1 alarms in failed episodes had no safe pose at least 5\,cm away. With 150 it is 8. For the stall rule it fell from 46 of 103 to 21.
+\textbf{A longer buffer gives the rewind somewhere to go.} With 100 steps of memory, 21 of the 142 M1 alarms in failed episodes had no safe pose at least 5\,cm away. With 150 it is 10. For the stall rule it fell from 74 of 160 to 36.
 
 \subsection{Experiment 2: the vision-language model (Berkay)}\label{sec:m2}
 \begin{table}[t]\centering\small
