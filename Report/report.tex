@@ -99,10 +99,15 @@ Oracle & true simulator state & by failure mode\\
 
 \subsection{Changes from the proposal}
 \begin{itemize}
-\item \textbf{The main system uses sensor rules, not the M1$\rightarrow$M2 cascade,} because zero-shot M2 did not work (Section~\ref{sec:m2}). We did not fine-tune M2 with LoRA~\cite{lora}. RQ1 therefore compares monitors, not the cascade's cost.
+\item \textbf{The main system uses sensor rules, not the M1$\rightarrow$M2 cascade,} because zero-shot M2 did not work (Section~\ref{sec:m2}). We did not fine-tune M2 with LoRA~\cite{lora}.
+\item \textbf{RQ1 compares monitors, not the cascade.} We did not test the proposal's target for the cascade, a ROC-AUC within 0.02 of M2 alone with at most 20\% of its calls, and we did not compare the monitors at equal latency.
+\item \textbf{The full system knows two of the six failure modes,} because the sensor rules can only name a stall and a missed grasp. Of its 403 recoveries, 313 were rewinds after a stall and 90 were re-approaches after a missed grasp. Only the oracle used the re-prompt. RQ2 therefore tests, in practice, whether a re-approach beats a rewind after a missed grasp.
 \item \textbf{RQ2 compares \emph{full} with \emph{full, always rewind}.} They share all alarms, so only the choice of recovery differs.
 \item \textbf{One seed instead of two,} and no LIBERO-Goal or LIBERO-Plus.
 \item \textbf{A pose buffer of 150 steps} instead of 40--60, since a stall takes 60 steps to detect. A rewind must also move the arm at least 5\,cm.
+\item \textbf{Re-approach picks its pose by height,} at least 8\,cm above the grasp, instead of 8--12 steps before closing. At those steps the fingers were often still around the object.
+\item \textbf{M1 is trained on SAFE's rollouts only,} not also on ours, so none of our episodes was used for training.
+\item \textbf{No share of an oracle ceiling.} On tasks 0--6 the oracle scored below the full system, so it is not a ceiling.
 \item \textbf{No periodic retry and no fixed-length rewind with M1.} We dropped these two baselines for lack of GPU time.
 \end{itemize}
 Sensor limits and labeling rules were tuned on open-loop tasks 0--3. The buffer length was chosen from open-loop episodes and a small oracle test. M1's thresholds come from SAFE's rollouts alone and were frozen before the main backtrack runs. The list of usable sub-goal prompts comes from a separate prompt test and was fixed before the main oracle runs.
@@ -124,17 +129,17 @@ Table~\ref{tab:open} gives 52.4\% over all ten tasks, close to the reported 53.7
 
 \subsection{Experiment 1: M1 and the sensor rules (Burak)}
 \begin{table}[t]\centering\small
-\caption{First alarm per open-loop episode. \emph{Caught}: failed episodes with an alarm. \emph{False}: successful episodes with an alarm. \emph{Step}: median first alarm among caught failures. The sensor limits were tuned on tasks 0--3, so tasks 4--9 are the fair test for them. M1 was trained on other episodes of all ten tasks.}\label{tab:alarms}
-\begin{tabular}{@{}l ccc ccc@{}}
+\caption{First alarm per open-loop episode. \emph{Caught}: failed episodes with an alarm. \emph{False}: successful episodes with an alarm. \emph{F1}: failed episodes are the positive class. \emph{Step}: median first alarm among caught failures. The sensor limits were tuned on tasks 0--3, so tasks 4--9 are the fair test for them. M1 was trained on other episodes of all ten tasks.}\label{tab:alarms}
+\begin{tabular}{@{}l cccc cccc@{}}
 \toprule
-& \multicolumn{3}{c}{Tasks 0--3} & \multicolumn{3}{c}{Tasks 4--9}\\
-\cmidrule(lr){2-4}\cmidrule(l){5-7}
-Monitor & Caught & False & Step & Caught & False & Step\\
+& \multicolumn{4}{c}{Tasks 0--3} & \multicolumn{4}{c}{Tasks 4--9}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Monitor & Caught & False & F1 & Step & Caught & False & F1 & Step\\
 \midrule
-Sensor rules & 80/84 & 28/116 & 183 & 135/154 & 15/146 & 271\\
-M1, $\thigh$ & 46/84 & 8/116 & 264 & 96/154 & 6/146 & 250\\
-M1, $\tlow$ & 69/84 & 39/116 & 134 & 132/154 & 36/146 & 144\\
-Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 172 & 146/154 & 20/146 & 217\\
+Sensor rules & 80/84 & 28/116 & 0.83 & 183 & 135/154 & 15/146 & 0.89 & 271\\
+M1, $\thigh$ & 46/84 & 8/116 & 0.67 & 264 & 96/154 & 6/146 & 0.75 & 250\\
+M1, $\tlow$ & 69/84 & 39/116 & 0.72 & 134 & 132/154 & 36/146 & 0.82 & 144\\
+Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 0.84 & 172 & 146/154 & 20/146 & 0.91 & 217\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -146,7 +151,7 @@ Sensor rules or M1, $\thigh$ & 84/84 & 33/116 & 172 & 146/154 & 20/146 & 217\\
 
 \textbf{Calibration holds on our episodes.} Over all ten tasks, $\thigh$ raised an alarm in 14 of 262 successful episodes (5\%, target 5\%) and $\tlow$ in 75 (29\%, target 30\%), although both were set on SAFE's rollouts.
 
-\textbf{The rules catch more, M1 is more precise} (Table~\ref{tab:alarms}, Figure~\ref{fig:alarms}). On tasks 4--9 the rules caught 135 of 154 failures with 15 false alarms, and M1 at $\thigh$ caught 96 with 6. Adding M1 to the rules caught 11 more failures for 5 more false alarms. On tasks 0--3 the same addition caught 4 more for 5 more. M1's precision varies by task: it had no false alarm on tasks 4--6, but 6 in 65 successful episodes on tasks 7--9.
+\textbf{The rules catch more, M1 is more precise} (Table~\ref{tab:alarms}, Figure~\ref{fig:alarms}). On tasks 4--9 the rules caught 135 of 154 failures with 15 false alarms, and M1 at $\thigh$ caught 96 with 6. Adding M1 to the rules caught 11 more failures for 5 more false alarms, and raised F1 from 0.89 to 0.91. On tasks 0--3 the same addition caught 4 more for 5 more. M1's precision varies by task: it had no false alarm on tasks 4--6, but 6 in 65 successful episodes on tasks 7--9.
 
 \textbf{Is M1 better than checking whether the arm stopped?} We lowered M1's threshold until it had as many false alarms as this one-line check. The result depends on the tasks:
 \begin{itemize}
