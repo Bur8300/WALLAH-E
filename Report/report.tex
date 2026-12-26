@@ -222,7 +222,7 @@ We cut 121 failure windows and 256 normal ones from our open-loop episodes on ta
 Configuration & Success & Diff. & $p$ & Success & Diff. & $p$ & \\
 \midrule
 Open loop & 58.0\% & & & 54.0\% & & & 52.4\%\\
-Backtrack & 58.0\% & 0.0 & 1.0 & \pending{} & \pending{} & \pending{} & \pending{}\\
+Backtrack & 58.0\% & 0.0 & 1.0 & 55.3\% & +1.3 & 0.50 & \pending{}\\
 Full, always rewind & 62.0\% & +4.0 & 0.28 & 56.0\% & +2.0 & 0.45 & \pending{}\\
 Full & 62.5\% & +4.5 & 0.19 & 56.7\% & +2.7 & 0.29 & 55.6\%\\
 Oracle & 62.5\% & +4.5 & 0.23 & 53.3\% & $-$0.7 & 1.0 & \pending{}\\
@@ -236,11 +236,11 @@ Oracle & 62.5\% & +4.5 & 0.23 & 53.3\% & $-$0.7 & 1.0 & \pending{}\\
 
 \textbf{The two stove tasks do not repeat exactly.} On tasks 2 and 8, the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. On tasks 0, 1 and 3, all 150 episodes of both \emph{full} and \emph{always rewind} were identical to open loop up to the first recovery. On task 8, 13 of the 21 episodes of \emph{full} without a recovery had a different length than in open loop, and on task 9 this was 2 of 22. For the oracle, 127 of the 150 episodes on tasks 0, 1 and 3 were identical; the other 23 are discussed under Limitations. The paired test stays valid, but small effects are harder to see.
 
-\textbf{Backtrack with M1 did not help on tasks 0--3.} It solved 116 of 200 episodes, as many as open loop, with 11 won and 11 lost ($p=1.0$; 95\% interval $-4.5$ to $+4.5$). M1 raised an alarm in 58 episodes, and 9 of those succeeded. \emph{Always rewind} was 4.0 points better than Backtrack (29 won, 21 lost, $p=0.32$) and \emph{full} 4.5 points (27 won, 18 lost, $p=0.23$), so we cannot say that the sensor rules are the better trigger in closed loop.
+\textbf{Backtrack with M1 barely changed success.} It solved 199 of 350 episodes on tasks 0--6, against 197 in open loop, with 13 won and 11 lost ($p=0.84$; 95\% interval $-2.0$ to $+3.1$). M1 raised an alarm in 105 episodes, and 11 of those succeeded; the same 105 had 13 successes in open loop. On tasks 4--6 all 47 alarms came in episodes that also failed in open loop, yet only 2 of them were saved. So even precise alarms were not enough. \emph{Always rewind} was 2.6 points better than Backtrack (34 won, 25 lost, $p=0.30$) and \emph{full} 3.1 points (33 won, 22 lost, $p=0.18$), so we cannot say that the sensor rules are the better trigger in closed loop. Backtrack made 0.50 recoveries per episode on tasks 0--6, the other three systems 0.81--0.82.
 
 \textbf{The oracle is not an upper bound.} With the true failure modes, the same recoveries solved 205 of 350 episodes on tasks 0--6: +2.3 points over open loop, with 30 won and 22 lost ($p=0.33$), and fewer than \emph{full}. Without the 23 episodes named under Limitations the gain is +1.8 points ($p=0.44$), so they do not change the picture. Knowing the failure did not make our recoveries work, which points to the recoveries rather than the monitor as the main limit.
 
-\pending{Tasks 7--9, backtrack on tasks 4--6, recoveries per episode. Figure from \texttt{rollouts/stats.py}.}
+\pending{Tasks 7--9. Figure from \texttt{rollouts/stats.py}.}
 
 \section{Discussion}
 \textbf{RQ1.} For this policy, simple sensor rules were the best single trigger. They need no training and name the two common failures. Their limits: they cannot see an arm that keeps moving, they react late, and they were tuned on four of our tasks. M1 fills part of that gap at almost no cost, and combining the two is the natural next system.
