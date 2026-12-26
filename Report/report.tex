@@ -103,7 +103,7 @@ Oracle & true simulator state & by failure mode\\
 \item \textbf{RQ2 compares \emph{full} with \emph{full, always rewind}.} They share all alarms, so only the choice of recovery differs.
 \item \textbf{One seed instead of two,} and no LIBERO-Goal or LIBERO-Plus.
 \item \textbf{A pose buffer of 150 steps} instead of 40--60, since a stall takes 60 steps to detect. A rewind must also move the arm at least 5\,cm.
-\item \textbf{No periodic retry and no fixed-length rewind with M1.} \pending{Confirm that these two are dropped.}
+\item \textbf{No periodic retry and no fixed-length rewind with M1.} We dropped these two baselines for lack of GPU time.
 \end{itemize}
 Sensor limits and labeling rules were tuned on open-loop tasks 0--3. The buffer length was chosen from open-loop episodes and a small oracle test. M1's thresholds come from SAFE's rollouts alone and were frozen before the main backtrack runs. The list of usable sub-goal prompts comes from a separate prompt test and was fixed before the main oracle runs.
 
@@ -260,7 +260,7 @@ Oracle & 62.5\% & +4.5 & 0.23 & 53.3\% & $-$0.7 & 1.0 & \pending{}\\
 \toprule
 Burak Emre Polat & M1 (training, calibration, evaluation), the rewind primitives, comparison of M1 with the sensor rules, closed-loop runs on tasks 4--6, report\\
 Berkay Türk & M2 and its evaluation, the idea of the sensor rules, sub-goal prompt test, statistics, runs on tasks 7--9, slides\\
-Metin Furkan Amarat & Recovery controller, rollout pipeline, failure rules and oracle, sensor rules, open-loop runs on tasks 0--6, closed-loop runs on tasks 0--3, video\\
+Metin Furkan Amarat & Recovery controller, rollout pipeline, failure rules and oracle, sensor rules, open-loop runs on tasks 0--6, closed-loop runs on tasks 0--3, Backtrack on tasks 7--9, video\\
 \bottomrule
 \end{tabularx}}
 
