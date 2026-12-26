@@ -32,7 +32,7 @@ Berkay Türk, Burak Emre Polat, Metin Furkan Amarat \quad 28.12.2026
 \end{center}
 
 \begin{abstract}\noindent
-OpenVLA solves only 52\% of our LIBERO-Long episodes. We ask how to detect its failures at runtime without retraining it, and whether choosing the recovery by failure mode beats a plain rewind. We compare a probe on the policy's hidden states (M1, after SAFE), a zero-shot vision-language model (M2), and two rules on the robot's own sensors. M2 did not work: it raised false alarms on 90\% of normal windows. The sensor rules caught 135 of 154 failures on tasks not used for tuning them, with alarms in 15 of 146 successful episodes. M1 at its strict threshold caught fewer, 96 of 154, with 6 false alarms. In closed loop on tasks 0--6, recovery raised success from 56.3\% to 60.0\%, which is not statistically significant ($p=0.07$). Choosing the recovery by failure mode made no measurable difference (+0.6 points, $p=0.85$). \pending{Update with tasks 7--9.}
+OpenVLA solves only 52\% of our LIBERO-Long episodes. We ask how to detect its failures at runtime without retraining it, and whether choosing the recovery by failure mode beats a plain rewind. We compare a probe on the policy's hidden states (M1, after SAFE), a zero-shot vision-language model (M2), and two rules on the robot's own sensors. M2 did not work: it raised false alarms on 90\% of normal windows. The sensor rules caught 135 of 154 failures on tasks not used for tuning them, with alarms in 15 of 146 successful episodes. M1 at its strict threshold caught fewer, 96 of 154, with 6 false alarms. In closed loop, recovery raised success from 52.4\% to 55.6\%, which is not statistically significant ($p=0.07$). On tasks 0--6, choosing the recovery by failure mode made no measurable difference (+0.6 points, $p=0.85$). \pending{Update the last number with tasks 7--9.}
 \end{abstract}
 
 \section{Introduction}
@@ -214,27 +214,27 @@ We cut 121 failure windows and 256 normal ones from our open-loop episodes on ta
 
 \subsection{Experiment 3: closed-loop recovery (Metin)}
 \begin{table}[t]\centering\small
-\caption{Closed-loop success, seed 7. Differences are in points and paired with open loop. $p$: exact McNemar test. \pending{Interim: tasks 7--9 are missing.}}\label{tab:closed}
+\caption{Closed-loop success, seed 7. Differences are in points and paired with open loop. $p$: exact McNemar test. \pending{Tasks 7--9 are missing for three configurations.}}\label{tab:closed}
 \begin{tabular}{@{}l ccc ccc c@{}}
 \toprule
 & \multicolumn{3}{c}{Tasks 0--3 (200 episodes)} & \multicolumn{3}{c}{Tasks 4--6 (150 episodes)} & Tasks 0--9\\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-8}
 Configuration & Success & Diff. & $p$ & Success & Diff. & $p$ & \\
 \midrule
-Open loop & 58.0\% & & & 54.0\% & & & \pending{}\\
+Open loop & 58.0\% & & & 54.0\% & & & 52.4\%\\
 Backtrack & 58.0\% & 0.0 & 1.0 & \pending{} & \pending{} & \pending{} & \pending{}\\
 Full, always rewind & 62.0\% & +4.0 & 0.28 & 56.0\% & +2.0 & 0.45 & \pending{}\\
-Full & 62.5\% & +4.5 & 0.19 & 56.7\% & +2.7 & 0.29 & \pending{}\\
+Full & 62.5\% & +4.5 & 0.19 & 56.7\% & +2.7 & 0.29 & 55.6\%\\
 Oracle & 62.5\% & +4.5 & 0.23 & 53.3\% & $-$0.7 & 1.0 & \pending{}\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{No significant gain from recovery so far.} Both versions gained about 4 points over open loop on tasks 0--3 (95\% intervals $-1.5$ to $+10.5$ for \emph{full} and $-2.5$ to $+10.5$ for \emph{always rewind}) and 2 to 3 points on tasks 4--6 (Table~\ref{tab:closed}). On tasks 0--6 together, \emph{full} went from 197 to 210 of 350 episodes: +3.7 points (95\% interval 0.0 to +7.4), 29 won and 16 lost, $p=0.07$. \emph{Always rewind} gained 3.1 points ($p=0.15$). Part of this is noise: 6 of the 29 won episodes had no recovery at all, all of them on task 2, which does not repeat exactly (see below). Without task 2 the gain of \emph{full} is +3.0 points ($p=0.14$). On tasks 4--6, \emph{full} intervened in 70 of 150 episodes. The other 80 ended exactly as in open loop. Of the 70, 8 succeeded in open loop and 12 with recovery: 6 were won and 2 lost. Both lost episodes had been on their way to success when a false stall alarm triggered a rewind.
+\textbf{No significant gain from recovery so far.} Both versions gained about 4 points over open loop on tasks 0--3 (95\% intervals $-1.5$ to $+10.5$ for \emph{full} and $-2.5$ to $+10.5$ for \emph{always rewind}) and 2 to 3 points on tasks 4--6 (Table~\ref{tab:closed}). Over all ten tasks, \emph{full} went from 262 to 278 of 500 episodes: +3.2 points (95\% interval 0.0 to +6.4), 42 won and 26 lost, $p=0.07$. \emph{Always rewind} gained 3.1 points on tasks 0--6 ($p=0.15$). Part of the gain is noise: 12 of the 42 won episodes had no recovery at all, all of them on tasks 2 and 8, which do not repeat exactly (see below). Without these two tasks the gain of \emph{full} is +2.5 points ($p=0.15$). On tasks 4--6, \emph{full} intervened in 70 of 150 episodes. The other 80 ended exactly as in open loop. Of the 70, 8 succeeded in open loop and 12 with recovery: 6 were won and 2 lost. Both lost episodes had been on their way to success when a false stall alarm triggered a rewind.
 
 \textbf{We could not show that the failure mode matters.} On tasks 0--6, \emph{full} solved 210 of 350 episodes and \emph{always rewind} 208. This is a difference of +0.6 points, with 14 episodes won and 12 lost ($p=0.85$). It was +0.5 on tasks 0--3 (95\% interval $-4$ to $+5$) and +0.7 on tasks 4--6. By design the two can only differ after a missed grasp, so this test has little power. On tasks 0--3, 14 of the 21 episodes with different outcomes had no missed-grasp recovery in either run. All 14 are on task 2, which does not repeat exactly (see below). In the 32 episodes on tasks 0--3 with such a recovery in at least one run, \emph{full} won 4 and lost 3. Missed grasps were rarely recovered either way: on tasks 0--6, of the episodes whose first recovery followed one, 6 of 42 succeeded with re-approach and 4 of 39 with rewind.
 
-\textbf{One task does not repeat exactly.} On task 2 (the stove), the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. On tasks 0, 1 and 3, all 150 episodes of both \emph{full} and \emph{always rewind} were identical to open loop up to the first recovery. For the oracle this holds for 127 of 150; the other 23 are discussed under Limitations. The paired test stays valid, but small effects are harder to see.
+\textbf{The two stove tasks do not repeat exactly.} On tasks 2 and 8, the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. On tasks 0, 1 and 3, all 150 episodes of both \emph{full} and \emph{always rewind} were identical to open loop up to the first recovery. On task 8, 13 of the 21 episodes of \emph{full} without a recovery had a different length than in open loop, and on task 9 this was 2 of 22. For the oracle, 127 of the 150 episodes on tasks 0, 1 and 3 were identical; the other 23 are discussed under Limitations. The paired test stays valid, but small effects are harder to see.
 
 \textbf{Backtrack with M1 did not help on tasks 0--3.} It solved 116 of 200 episodes, as many as open loop, with 11 won and 11 lost ($p=1.0$; 95\% interval $-4.5$ to $+4.5$). M1 raised an alarm in 58 episodes, and 9 of those succeeded. \emph{Always rewind} was 4.0 points better than Backtrack (29 won, 21 lost, $p=0.32$) and \emph{full} 4.5 points (27 won, 18 lost, $p=0.23$), so we cannot say that the sensor rules are the better trigger in closed loop.
 
