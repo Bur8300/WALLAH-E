@@ -194,10 +194,10 @@ On 377 windows from tasks 7--9, zero-shot M2 had a ROC-AUC of 0.19 and called 90
 Configuration & Success & Diff. & $p$ & Success & Diff. & $p$ & \\
 \midrule
 Open loop & 58.0\% & & & 54.0\% & & & \pending{}\\
-Backtrack & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+Backtrack & 58.0\% & 0.0 & 1.0 & \pending{} & \pending{} & \pending{} & \pending{}\\
 Full, always rewind & 62.0\% & +4.0 & 0.28 & 56.0\% & +2.0 & 0.45 & \pending{}\\
 Full & 62.5\% & +4.5 & 0.19 & 56.7\% & +2.7 & 0.29 & \pending{}\\
-Oracle & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+Oracle & 62.5\% & +4.5 & 0.23 & \pending{} & \pending{} & \pending{} & \pending{}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -207,6 +207,8 @@ Oracle & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pendi
 \textbf{We could not show that the failure mode matters.} On tasks 0--6, \emph{full} solved 210 of 350 episodes and \emph{always rewind} 208. This is a difference of +0.6 points, with 14 episodes won and 12 lost ($p=0.85$). It was +0.5 on tasks 0--3 (95\% interval $-4$ to $+5$) and +0.7 on tasks 4--6. By design the two can only differ after a missed grasp, so this test has little power. On tasks 0--3, 14 of the 21 episodes with different outcomes had no missed-grasp recovery in either run. All 14 are on task 2, which does not repeat exactly (see below). In the 32 episodes on tasks 0--3 with such a recovery in at least one run, \emph{full} won 4 and lost 3. Missed grasps were rarely recovered either way: on tasks 0--6, of the episodes whose first recovery followed one, 6 of 42 succeeded with re-approach and 4 of 39 with rewind.
 
 \textbf{One task does not repeat exactly.} On task 2 (the stove), the policy sometimes chose a different action in the same simulator state, even before any recovery. Tiny differences in the rendered image may be the cause, but we have not shown that. On tasks 0, 1 and 3, all 150 episodes of both \emph{full} and \emph{always rewind} were identical to open loop up to the first recovery. For the oracle this holds for 127 of 150; the other 23 are discussed under Limitations. The paired test stays valid, but small effects are harder to see.
+
+\textbf{Backtrack with M1 did not help on tasks 0--3.} It solved 116 of 200 episodes, as many as open loop, with 11 won and 11 lost ($p=1.0$; 95\% interval $-4.5$ to $+4.5$). M1 raised an alarm in 58 episodes, and 9 of those succeeded. \emph{Always rewind} was 4.0 points better than Backtrack (29 won, 21 lost, $p=0.32$) and \emph{full} 4.5 points (27 won, 18 lost, $p=0.23$), so we cannot say that the sensor rules are the better trigger in closed loop.
 
 \pending{Tasks 7--9, oracle and backtrack, share of the oracle's gain, recoveries per episode. Figure from \texttt{rollouts/stats.py}.}
 
