@@ -46,7 +46,7 @@ Our primary reference is SAFE~\cite{safe}, which trains a small detector on a VL
 
 \textbf{What we found so far.}
 \begin{itemize}
-\item Most failures are of two kinds: the arm stops, or the gripper closes on nothing. Two rules on the robot's own sensors detect both.
+\item Most failures (77\%) begin in one of two ways: the arm stops, or the gripper closes on nothing. Two rules on the robot's own sensors detect both.
 \item The learned probe is complementary. On the six tasks not used for tuning the rules, it caught 11 of the 19 failures that they missed, for 5 more false alarms.
 \item A zero-shot 4B VLM could not tell failures from normal steps in our setting.
 \item Recovery has not raised success significantly so far, and we could not show that the failure mode matters. \pending{Confirm with tasks 7--9.}
@@ -120,7 +120,7 @@ Rate & 60\% & 72\% & 52\% & 48\% & 34\% & 80\% & 48\% & 62\% & 26\% & 42\% & 52.
 \bottomrule
 \end{tabular}
 \end{table}
-Table~\ref{tab:open} gives 52.4\% over all ten tasks, close to the reported 53.7\%~\cite{openvla}. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. On tasks 7--9, 41 of 85 failures begin with a stall, 30 with a missed grasp and 3 with a wrong placement; 11 have no label. \pending{Labels for tasks 4--6.}
+Table~\ref{tab:open} gives 52.4\% over all ten tasks, close to the reported 53.7\%~\cite{openvla}. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. On tasks 7--9, 41 of 85 failures begin with a stall, 30 with a missed grasp and 3 with a wrong placement; 11 have no label. Tasks 4--6 are different: 28 of 69 failures begin with a stall and only 7 with a missed grasp, but 23 with a wrong placement, almost all on tasks 4 and 6; three begin with a drop and eight have no label. Over all ten tasks, a stall or a missed grasp comes first in 184 of 238 failures (77\%).
 
 \subsection{Experiment 1: M1 and the sensor rules (Burak)}
 \begin{table}[t]\centering\small
