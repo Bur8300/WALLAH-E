@@ -64,7 +64,7 @@ We use the OpenVLA-7B LIBERO-10 checkpoint~\cite{openvla} with greedy decoding o
 
 M1 is trained on SAFE's released OpenVLA rollouts (500 episodes). They start from the same initial states as ours, so we train two probes. Probe \emph{a} sees initial states 0--24 and is used on 25--49, and probe \emph{b} the reverse. Within each half, 8 of the 25 states are kept only for thresholds. Conformal prediction on the peak scores of successful episodes gives $\tlow$ (target: 30\% false alarms) and $\thigh$ (target: 5\%). Scores of the two probes are never ranked together.
 
-\textbf{M2, a vision-language model.} Qwen3-VL-4B~\cite{qwen3vl}, zero-shot, sees recent workspace and wrist images and the instruction, and names one of six failure modes or none. \pending{Berkay: input frames, prompt, latency.}
+\textbf{M2, a vision-language model.} Qwen3-VL-4B~\cite{qwen3vl}, zero-shot, sees recent workspace and wrist images and the instruction, and names one of six failure modes or none. Its input is one image: up to four recent frames, 10 steps (0.5\,s) apart, with the workspace camera on top and the wrist camera below, at $256\times256$ pixels each. The prompt gives the task, explains the grid, describes each label in one line and asks for the label only. The failure score is the probability of the first token of any failure label, relative to \emph{none}.
 
 \textbf{Sensor rules.} They use only the arm position, the finger width and the gripper command:
 \begin{itemize}
@@ -72,7 +72,7 @@ M1 is trained on SAFE's released OpenVLA rollouts (500 episodes). They start fro
 \item \emph{missed grasp}: the fingers closed to less than 2\,mm, and 60 steps after closing the gripper still holds nothing.
 \end{itemize}
 
-\textbf{Oracle.} Rules on the true simulator state detect six failure modes, and alarm 60 steps after a failure began, since the policy often corrects itself. The same rules label our logged episodes. \pending{Berkay/Metin: check of the labels by hand.}
+\textbf{Oracle.} Rules on the true simulator state detect six failure modes, and alarm 60 steps after a failure began, since the policy often corrects itself. The same rules label our logged episodes. We checked 30 failure labels from tasks 7--9 by eye: 29 were correct (97\%, 95\% interval 83--100\%) and one was unclear. The label was visible during the check, the sample was balanced across failure modes rather than random, and it cannot show failures that the rules missed.
 
 \subsection{Recovery}
 Recovery moves the arm with the same controller as the policy. Its steps count toward the 520, and nothing is reset. Every configuration has the same limits: at most 2 recoveries per episode, 12 steps before the next alarm, and a small random offset, because greedy decoding would otherwise repeat the same mistake.
@@ -115,12 +115,12 @@ Sensor limits and labeling rules were tuned on open-loop tasks 0--3. The buffer 
 \toprule
 Task & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 0--6\\
 \midrule
-Successes & 30 & 36 & 26 & 24 & 17 & 40 & 24 & \pending{} & \pending{} & \pending{} & 197/350\\
-Rate & 60\% & 72\% & 52\% & 48\% & 34\% & 80\% & 48\% & & & & 56.3\%\\
+Successes & 30 & 36 & 26 & 24 & 17 & 40 & 24 & 31 & 13 & 21 & 197/350\\
+Rate & 60\% & 72\% & 52\% & 48\% & 34\% & 80\% & 48\% & 62\% & 26\% & 42\% & 56.3\%\\
 \bottomrule
 \end{tabular}
 \end{table}
-Table~\ref{tab:open} gives 56.3\% on tasks 0--6, in line with the 53.7\% reported for all ten tasks. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. \pending{Labels for tasks 4--9.}
+Table~\ref{tab:open} gives 56.3\% on tasks 0--6, in line with the 53.7\% reported for all ten tasks. On tasks 0--3, where we studied the labels first, 52 of 84 failures begin with a stall and 26 with a missed grasp; one begins with a wrong object, one with a drop, and four have no label. In 32 of the 84, the policy stalls after finishing one of its two goals. It also often corrects itself: 42 of 116 successful episodes contain at least one labeled failure, so an alarm that comes too early can interrupt a good episode. On tasks 7--9, 41 of 85 failures begin with a stall, 30 with a missed grasp and 3 with a wrong placement; 11 have no label. \pending{Labels for tasks 4--6.}
 
 \subsection{Experiment 1: M1 and the sensor rules (Burak)}
 \begin{table}[t]\centering\small
@@ -182,7 +182,32 @@ Ours, tasks 4--6 & a & 0.774 & 0.893 & 0.982 & 0.774 & 0.719\\
 \textbf{A longer buffer gives the rewind somewhere to go.} With 100 steps of memory, 15 of the 93 M1 alarms in failed episodes had no safe pose at least 5\,cm away. With 150 it is 8. For the stall rule it fell from 46 of 103 to 21.
 
 \subsection{Experiment 2: the vision-language model (Berkay)}\label{sec:m2}
-On 377 windows from tasks 7--9, zero-shot M2 had a ROC-AUC of 0.19 and called 90\% of the normal windows failures. Three other prompts did not fix this. An AUC below 0.5 means that it was more suspicious of normal windows than of failures. We therefore did not use M2 as a trigger. \pending{Berkay: table per failure mode, latency, and the check that the images were right.}
+\begin{table}[t]\centering\small
+\caption{M2's answers on 377 windows from open-loop tasks 7--9. \emph{Any failure}: M2 named some failure mode. \emph{Right mode}: it named the labeled one. M2 also answered \emph{object drop} or \emph{wrong object} in 14 normal windows; no window has these labels.}\label{tab:m2}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& & \multicolumn{4}{c}{M2's answer} & & \\
+\cmidrule(lr){3-6}
+Label & Windows & none & missed grasp & no progress & wrong place & Any failure & Right mode\\
+\midrule
+No failure & 256 & 26 & 186 & 16 & 14 & 230 (90\%) & --\\
+No progress & 63 & 28 & 15 & 20 & 0 & 35 (56\%) & 20 (32\%)\\
+Missed grasp & 53 & 28 & 15 & 10 & 0 & 25 (47\%) & 15 (28\%)\\
+Wrong placement & 5 & 1 & 4 & 0 & 0 & 4 (80\%) & 0 (0\%)\\
+\bottomrule
+\end{tabular}
+\end{table}
+We cut 121 failure windows and 256 normal ones from our open-loop episodes on tasks 7--9. A failure window ends at the step where the rule could first tell. Normal windows come from successful episodes, before anything went wrong.
+
+\textbf{M2 could not tell failures from normal steps} (Table~\ref{tab:m2}). It called 90\% of the normal windows failures, but only 53\% of the real ones (64 of 121). It named the right mode in 35 of 121 (29\%). Its ROC-AUC was 0.19, while the step number alone reaches 0.78. We therefore did not use M2 as a trigger.
+
+\textbf{We found no error in the setup that explains this.} In the images we inspected, the views were upright and in the right order, and all 377 answers were readable. Timing is not the cause either: comparing only windows of the same task within 40 steps of each other gives 0.17--0.19 on each task. An AUC below 0.5 means that M2 was more suspicious of normal windows than of failures. We did not flip the score, because we saw this only on the test windows themselves.
+
+\textbf{Rewording the prompt did not help.} On the windows of initial states 0--24, three other prompts had a ROC-AUC of 0.20, 0.21 and 0.52, against 0.18 for the original. The first two cut the false alarms from 94 to 32 and 34 of 104, but caught only 3 and 4 of 66 failures instead of 36. The third always answered \emph{none}.
+
+\textbf{Possible reasons, which we did not test.} M2 may judge how a scene looks rather than what changed: an open gripper near an object looks like a missed grasp, its answer in 186 of the 256 normal windows. The visual clues can also be very small, such as an empty against a full gripper, and the four frames span 1.5\,s, while the stall rule needs 3\,s without movement.
+
+\textbf{Cost.} One answer took 254\,ms (median; 95th percentile 265\,ms), about twice one OpenVLA step.
 
 \subsection{Experiment 3: closed-loop recovery (Metin)}
 \begin{table}[t]\centering\small
