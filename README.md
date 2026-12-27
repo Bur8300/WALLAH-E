@@ -8,7 +8,7 @@ the alarm, and whether it helps to choose the recovery by the kind of failure.
 Primary reference: SAFE (NeurIPS 2025, [arXiv 2506.09937](https://arxiv.org/abs/2506.09937)).
 
 - **[Report (PDF)](Report/report.pdf)**: method, results and limitations
-- [Project proposal (PDF)](ProjectProposal/proposal_v3.pdf). The final system differs from it, see Section 3.4 of the report
+- [Project proposal (PDF)](ProjectProposal/proposal_v3.pdf). The final system differs from it, see Section V-D of the report
 
 ## What is compared
 

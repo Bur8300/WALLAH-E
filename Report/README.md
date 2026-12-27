@@ -1,9 +1,9 @@
 # Report
 
-`report.tex` is the source. Everything still missing is marked with `\pending{...}` and shows up in red.
+`report.tex` is the source, in the IEEE conference template (`IEEEtran`). The limit is 5-8 pages.
 
 ```bash
-uv run --no-project --with matplotlib python Report/make_figures.py   # Figure 1
+uv run --no-project --with matplotlib python Report/make_figures.py   # Figure 2
 cd Report && tectonic report.tex
 ```
 
